@@ -65,7 +65,27 @@ final class ResetCreditTests: LocalizedTestCase {
             )
             XCTFail("HTTP 401을 성공으로 처리했습니다.")
         } catch let error as URLError {
-            XCTAssertEqual(error.code, .badServerResponse)
+            // 만료된 로그인은 새로 고침으로 풀리지 않으므로 다른 서버 오류와 구분한다.
+            XCTAssertEqual(error.code, .userAuthenticationRequired)
+        }
+    }
+
+    // 로그인 만료와 그 밖의 실패를 구분해 안내하고, 다시 조회에 성공하면 쿠폰을 표시한다.
+    @MainActor
+    func testSignInExpiryIsDistinguishedFromOtherFailures() async throws {
+        let suite = "ResetCreditFailure-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.set(false, forKey: "autoRefreshEnabled")
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let outcome = FailureSequence([.userAuthenticationRequired, .notConnectedToInternet])
+        let store = AccountStore(userDefaults: defaults, resetCreditLoader: { _ in try await outcome.next() })
+        let registry = try Self.registry(key: "same")
+        for expected in [ResetCreditState.signInExpired, .failed, .loaded([])] {
+            store.applyPreviewRegistry(registry)
+            for _ in 0..<100 where store.resetCreditState == .loading {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            XCTAssertEqual(store.resetCreditState, expected)
         }
     }
 
@@ -214,6 +234,16 @@ private final class UnauthorizedProtocol: URLProtocol, @unchecked Sendable {
         client?.urlProtocolDidFinishLoading(self)
     }
     override func stopLoading() { }
+}
+
+// 정해 둔 오류를 차례로 던지고, 다 쓰면 빈 쿠폰 목록으로 성공한다.
+private actor FailureSequence {
+    private var codes: [URLError.Code]
+    init(_ codes: [URLError.Code]) { self.codes = codes }
+    func next() throws -> [ResetCredit] {
+        guard !codes.isEmpty else { return [] }
+        throw URLError(codes.removeFirst())
+    }
 }
 
 // 이전 요청이 새 요청보다 늦게 끝나는 계정 전환 순서를 재현한다.

@@ -146,6 +146,15 @@ document.querySelector('[data-open-chatgpt]')!.addEventListener('click', () => {
   void changeChatGPT(true);
 });
 
+// 안내 문구가 유일한 결과인 조작은, 문구가 화면 밖이면 보이는 데까지만 옮겨 눌러도 반응이 없어 보이지 않게 한다.
+const showFeedback = (message: string) => {
+  setFeedback(message);
+  const bounds = result.getBoundingClientRect();
+  if (bounds.top < 0 || bounds.bottom > innerHeight) {
+    result.scrollIntoView({ block: 'nearest', behavior: reducedMotion.matches ? 'instant' : 'smooth' });
+  }
+};
+
 // 선택한 계정의 상태, 사용량, 쿠폰을 같은 예시 데이터로 갱신한다.
 accountButtons.forEach((button, index) => button.addEventListener('click', () => {
   const changed = selectedAccount !== index;
@@ -169,7 +178,7 @@ accountButtons.forEach((button, index) => button.addEventListener('click', () =>
     app.querySelectorAll<HTMLElement>('.current-account, .meter-numbers, .meter-foot, .credit-list').forEach(acknowledge);
     void changeChatGPT(reopenChatGPT.checked);
   } else if (result.dataset.state !== 'reopening') {
-    setFeedback(chatWindow.hidden ? d.manualOpen : d.alreadyActive);
+    showFeedback(chatWindow.hidden ? d.manualOpen : d.alreadyActive);
   }
 }));
 
@@ -187,7 +196,12 @@ submenu.addEventListener('keydown', (event) => {
 switchButton.addEventListener('keydown', (event) => { if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); openSubmenu(); } });
 document.addEventListener('keydown', (event) => { if (event.key === 'Escape' && !submenu.hidden) { closeSubmenu(); switchButton.focus({ preventScroll: true }); } });
 document.addEventListener('click', (event) => { if (!(event.target as HTMLElement).closest('.account-submenu-anchor, [data-try-switch]')) closeSubmenu(); });
-submenu.addEventListener('focusout', (event) => { if (!submenu.contains(event.relatedTarget as Node)) closeSubmenu(); });
+// 포커스가 메뉴 밖의 다른 요소로 옮겨 갈 때만 닫는다. 버튼을 다시 누를 때 포커스 이동으로 먼저 닫히면 이어지는 click이 다시 열어 버린다.
+const submenuAnchor = switchButton.closest<HTMLElement>('.account-submenu-anchor')!;
+submenuAnchor.addEventListener('focusout', (event) => {
+  const next = event.relatedTarget as Node | null;
+  if (next && !submenuAnchor.contains(next)) closeSubmenu();
+});
 
 // 실제 서버를 호출하지 않는 예시 갱신이며, 설치가 필요한 동작은 안내한다.
 const refresh = document.querySelector<HTMLButtonElement>('[data-refresh]')!;
@@ -195,7 +209,7 @@ refresh.addEventListener('click', () => {
   refresh.disabled = true; app.querySelector('[data-refresh-status]')!.textContent = d.refreshing;
   window.setTimeout(() => { app.querySelector('[data-refresh-status]')!.textContent = d.refreshed; refresh.disabled = false; }, 450);
 });
-document.querySelectorAll('[data-demo-hint]').forEach((button) => button.addEventListener('click', () => { setFeedback(d.hint); }));
+document.querySelectorAll('[data-demo-hint]').forEach((button) => button.addEventListener('click', () => { showFeedback(d.hint); }));
 
 // 동작 줄이기를 켜면 진행 중인 이동도 끝내고, 갱신·펼침 피드백은 계속 제공한다.
 reducedMotion.addEventListener('change', () => {

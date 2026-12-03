@@ -12,8 +12,9 @@ This record covers the website in `website/`, not the native Swift application.
 
 Introduce CodexSwitch and link visitors to its existing GitHub releases.
 The native macOS menu bar app switches ChatGPT/Codex accounts, shows usage and
-reset credits, and manages locally saved accounts. Product facts come from
-README.ko.md and Sources/CodexSwitch.
+reset credits, and manages locally saved accounts. Since 0.4.0 it also switches
+Claude desktop accounts and shows their 5-hour and weekly usage. Product facts
+come from README.ko.md and Sources/CodexSwitch.
 
 ## Users
 
@@ -22,8 +23,10 @@ ChatGPT accounts. Marketing audience segmentation beyond that is undecided.
 
 ## Capabilities and Constraints
 
-- macOS 14 or later and Apple Silicon; official Codex CLI or ChatGPT app required.
-- Account information is stored locally; login and usage requests contact OpenAI.
+- macOS 14 or later and Apple Silicon; official Codex CLI or ChatGPT app required
+  for Codex accounts, official Claude desktop app for Claude accounts.
+- Account information is stored locally; login and usage requests contact OpenAI,
+  and Claude account checks and usage requests contact Anthropic.
 - Switching may restart ChatGPT; CLI restart remains manual.
 - No invented testimonials, adoption statistics, prices, or license claims.
 - Web demonstration values are examples; the website does not access accounts.

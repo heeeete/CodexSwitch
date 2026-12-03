@@ -44,4 +44,6 @@ enum ResetCreditState: Sendable, Equatable {
     case loading
     case loaded([ResetCredit])
     case failed
+    // 저장된 로그인이 만료돼, 새로 고침만으로는 다시 조회되지 않는 상태다.
+    case signInExpired
 }

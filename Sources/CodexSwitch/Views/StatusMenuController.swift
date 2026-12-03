@@ -66,6 +66,8 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
             command.target = self
             applicationMenu.addItem(command)
         }
+        // 메뉴 막대가 없는 앱은 닫기 명령이 없으면 설정 창이 ⌘W에 반응하지 않는다. 대상을 비워 키 윈도우가 받게 한다.
+        applicationMenu.addItem(NSMenuItem(title: L10n.text("창 닫기"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
         let mainMenu = NSMenu()
         let applicationItem = NSMenuItem()
         applicationItem.submenu = applicationMenu
@@ -139,7 +141,13 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         for commandMenu in [menu, NSApp.mainMenu?.items.first?.submenu].compactMap({ $0 }) {
             for item in commandMenu.items {
                 if item.keyEquivalent == "," { item.title = L10n.text("설정…") }
-                if item.keyEquivalent == "q" { item.title = L10n.text("종료") }
+                if item.keyEquivalent == "q" {
+                    item.title = L10n.text("종료")
+                    // 종료할 수 없는 동안에는 눌러도 반응이 없는 대신 비활성 상태와 설명으로 이유를 알린다.
+                    item.isEnabled = !accounts.isAccountOperationBusy
+                    item.toolTip = accounts.isAccountOperationBusy ? L10n.text("진행 중인 계정 작업이 끝나면 종료할 수 있어요.") : nil
+                }
+                if item.keyEquivalent == "w" { item.title = L10n.text("창 닫기") }
             }
         }
         settingsWindow?.title = L10n.text("CodexSwitch 설정")
@@ -285,8 +293,9 @@ final class StatusMenuController: NSObject, NSMenuDelegate {
         settingsWindow?.makeKeyAndOrderFront(nil)
     }
 
+    // 1분마다 도는 새로 고침 때문에 종료가 무시되지 않도록, 인증을 바꾸는 작업 중에만 막는다.
     @objc private func quit() {
-        guard !accounts.isBusy else { return }
+        guard !accounts.isAccountOperationBusy else { return }
         menu.cancelTracking()
         store.quit()
     }

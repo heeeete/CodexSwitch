@@ -8,12 +8,8 @@ struct AccountUsageSummary {
     init(account: CodexAccount, now: Date = Date()) {
         let windows = [account.lastUsage?.primary, account.lastUsage?.secondary]
             .compactMap { $0 }
-            .compactMap { window -> (UsageMeter, Bool)? in
-                guard let meter = UsageMeter(window: window, now: now) else { return nil }
-                let expired = window.resetsAt.map { TimeInterval($0) <= now.timeIntervalSince1970 } ?? false
-                return (meter, expired)
-            }
-            .sorted { $0.0.windowMinutes < $1.0.windowMinutes }
+            .compactMap { UsageMeter(window: $0, now: now) }
+            .sorted { $0.windowMinutes < $1.windowMinutes }
 
         guard !windows.isEmpty else {
             menuBarText = L10n.text("사용량 —")
@@ -22,18 +18,15 @@ struct AccountUsageSummary {
         }
 
         // 초기화 시각이 지난 저장 값은 새 데이터 없이 100%로 추정하지 않는다.
-        menuBarText = windows.map { meter, expired in
+        menuBarText = windows.map { meter in
             let label = meter.windowMinutes == 10_080 ? L10n.text("주간") : meter.label
-            return "\(label) \(expired ? "—" : "\(meter.remainingPercent)%")"
+            return "\(label) \(meter.remainingText)"
         }.joined(separator: " · ")
         // 계정 목록에는 모델별 주간 한도도 이어 붙이고, 좁은 메뉴 막대에는 전체 한도만 둔다.
-        let scoped = (account.lastUsage?.scoped ?? []).compactMap { window -> (UsageMeter, Bool)? in
-            guard let meter = UsageMeter(window: window, now: now) else { return nil }
-            return (meter, window.resetsAt.map { TimeInterval($0) <= now.timeIntervalSince1970 } ?? false)
-        }
-        let usage = (windows + scoped).map { meter, expired in
+        let scoped = (account.lastUsage?.scoped ?? []).compactMap { UsageMeter(window: $0, now: now) }
+        let usage = (windows + scoped).map { meter in
             let label = meter.scope ?? (meter.windowMinutes == 10_080 ? L10n.text("주간") : meter.label)
-            return expired ? L10n.text("%@ 재조회 필요", String(label)) : L10n.text("%@ %@%% 남음", String(label), String(meter.remainingPercent))
+            return meter.isExpired ? L10n.text("%@ 재조회 필요", String(label)) : L10n.text("%@ %@%% 남음", String(label), String(meter.remainingPercent))
         }.joined(separator: " · ")
         menuText = "\(usage) · \(Self.ageText(timestamp: account.lastUsageAt, now: now))"
     }

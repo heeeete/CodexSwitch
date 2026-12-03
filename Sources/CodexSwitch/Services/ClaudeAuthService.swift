@@ -261,13 +261,15 @@ actor ClaudeAuthService: AccountService {
     // 표본·로그·세션 폴더만 읽으며, 읽지 못한 보조 자료는 없는 것으로 보고 귀속을 추측하지 않는다.
     private func desktopReadings(_ ids: [String]) -> [String: ClaudeDesktopUsage.Reading] {
         let history = (try? readIfPresent(dataDirectory.appendingPathComponent("plan-usage-history.json"))) ?? nil
+        // 오래 켜 둔 Claude는 계정을 불러온 줄 뒤에 로그가 계속 쌓이고 파일도 회전되므로, 오래된 파일부터 그 줄만 골라 모은다.
         var log = Data()
-        let logURL = logDirectory.appendingPathComponent("main.log")
-        if (try? validatePath(logURL)) != nil, let handle = try? FileHandle(forReadingFrom: logURL) {
-            // 최근 계정 전환만 필요하므로 큰 로그는 끝부분만 읽는다.
+        for name in ["main2.log", "main1.log", "main.log"] {
+            let logURL = logDirectory.appendingPathComponent(name)
+            guard (try? validatePath(logURL)) != nil, let handle = try? FileHandle(forReadingFrom: logURL) else { continue }
+            // Claude는 10MB 안팎에서 파일을 회전하므로, 그보다 훨씬 커진 파일만 끝부분으로 제한한다.
             let size = (try? handle.seekToEnd()) ?? 0
-            try? handle.seek(toOffset: size > 4_194_304 ? size - 4_194_304 : 0)
-            log = (try? handle.readToEnd()) ?? Data()
+            try? handle.seek(toOffset: size > 33_554_432 ? size - 33_554_432 : 0)
+            log.append(ClaudeDesktopUsage.sessionLines(in: (try? handle.readToEnd()) ?? Data()))
             try? handle.close()
         }
         var folders: [String: Set<String>] = [:]

@@ -70,6 +70,7 @@ final class AccountStore: ObservableObject {
     private var autoRefreshTask: Task<Void, Never>?
     private var resetCreditTask: Task<Void, Never>?
     private var resetCreditAccountKey: String?
+    private var loggedResetCreditFailure: String?
     private let resetCreditLoader: @Sendable (String) async throws -> [ResetCredit]
 
     init(
@@ -426,8 +427,9 @@ final class AccountStore: ObservableObject {
         notice = nil
     }
 
+    // 인증을 바꾸는 작업 중에만 종료를 막는다. 새로 고침은 중간에 끝나도 다음 실행에서 다시 조회하면 된다.
     func quit() {
-        guard !isBusy else { return }
+        guard !isAccountOperationBusy else { return }
         NSApplication.shared.terminate(nil)
     }
 
@@ -455,7 +457,7 @@ final class AccountStore: ObservableObject {
             return
         }
         // 같은 계정의 갱신 중에는 마지막 쿠폰을 유지하고, 계정 변경 시에만 이전 결과를 지운다.
-        if resetCreditAccountKey != activeAccountKey || resetCreditState == .failed {
+        if resetCreditAccountKey != activeAccountKey || resetCreditState == .failed || resetCreditState == .signInExpired {
             resetCreditState = .loading
         }
         resetCreditAccountKey = activeAccountKey
@@ -466,9 +468,17 @@ final class AccountStore: ObservableObject {
                 let credits = try await loader(key)
                 guard !Task.isCancelled, let self, activeAccountKey == key else { return }
                 resetCreditState = .loaded(credits)
+                loggedResetCreditFailure = nil
             } catch {
                 guard !Task.isCancelled, let self, activeAccountKey == key else { return }
-                resetCreditState = .failed
+                // 만료된 로그인은 새로 고침으로 풀리지 않으므로 다른 실패와 구분해 안내한다.
+                resetCreditState = (error as? URLError)?.code == .userAuthenticationRequired ? .signInExpired : .failed
+                // 1분마다 반복되는 조회라 원인이 바뀔 때만, 인증값·계정 식별자 없이 오류 종류만 남긴다.
+                let failure = "\((error as NSError).domain)(\((error as NSError).code))"
+                if failure != loggedResetCreditFailure {
+                    NSLog("CodexSwitch reset credit lookup failed: %@", failure)
+                    loggedResetCreditFailure = failure
+                }
             }
         }
     }

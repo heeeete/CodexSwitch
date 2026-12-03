@@ -160,6 +160,8 @@ struct UsageMeter: Identifiable, Equatable, Sendable {
     let resetsAt: Date?
     // 모델별 한도는 같은 기간의 전체 한도와 구분되도록 모델 이름을 함께 가진다.
     let scope: String?
+    // 초기화 시각이 지나 저장된 값이 더는 현재 사용량이 아닌 창이다.
+    let isExpired: Bool
 
     var id: String { "\(windowMinutes)|\(scope ?? "")" }
 
@@ -170,15 +172,20 @@ struct UsageMeter: Identifiable, Equatable, Sendable {
         scope = window.scope
         let resetDate = window.resetsAt.map { Date(timeIntervalSince1970: TimeInterval($0)) }
 
-        // 이미 끝난 창은 다시 사용 가능한 상태로 표시하고 과거 재설정 시각은 숨긴다.
+        // 이미 끝난 창은 회복된 값(100%)으로 두되 만료로 표시하고, 과거 재설정 시각은 숨긴다.
         if let resetDate, resetDate <= now {
             remainingPercent = 100
             resetsAt = nil
+            isExpired = true
         } else {
             remainingPercent = max(0, min(100, Int((100 - window.usedPercent).rounded())))
             resetsAt = resetDate
+            isExpired = false
         }
     }
+
+    // 초기화가 지난 값은 새 기록 없이 100%로 단정하지 않도록, 화면에는 숫자 대신 빈 값으로 표시한다.
+    var remainingText: String { isExpired ? "—" : "\(remainingPercent)%" }
 
     var label: String {
         switch windowMinutes {

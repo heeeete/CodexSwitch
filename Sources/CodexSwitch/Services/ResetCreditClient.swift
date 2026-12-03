@@ -4,9 +4,10 @@ import Foundation
 enum ResetCreditClient {
     static func fetch(request: URLRequest, session: URLSession) async throws -> [ResetCredit] {
         let (data, response) = try await session.data(for: request, delegate: NoRedirect())
-        guard let response = response as? HTTPURLResponse, response.statusCode == 200 else {
-            throw URLError(.badServerResponse)
-        }
+        guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+        // 만료된 로그인은 새로 고침으로 풀리지 않으므로 사용자가 할 일을 다르게 안내할 수 있게 구분한다.
+        if response.statusCode == 401 { throw URLError(.userAuthenticationRequired) }
+        guard response.statusCode == 200 else { throw URLError(.badServerResponse) }
         return try decode(data)
     }
 

@@ -126,11 +126,13 @@ CI는 Apple Silicon용 앱을 ad-hoc 서명으로 조립한 뒤 Swift 테스트,
 ## Claude 데스크톱
 
 `ProviderAccounts`가 서비스별 `AccountStore`와 마지막 선택 탭을 관리합니다. 인증 동작은
-`AccountService`로 분리하고 기존 Codex 인증 경로는 유지합니다. 앱 업데이트와 종료는
-두 서비스의 계정 작업이 끝난 뒤에만 실행합니다. 탭 전환과 계정 메뉴는 인증을 바꾸는 작업
-(`isAccountOperationBusy`) 중에만 막고, 새로 고침 중에 요청한 계정 작업은 그 조회가 끝난 뒤
+`AccountService`로 분리하고 기존 Codex 인증 경로는 유지합니다. 앱 업데이트는
+두 서비스의 계정 작업과 새로 고침이 끝난 뒤에만 실행합니다. 탭 전환·계정 메뉴·종료는 인증을 바꾸는 작업
+(`isAccountOperationBusy`) 중에만 막고, 그동안 종료 항목은 비활성으로 표시합니다. 새로 고침 중에는
+바로 종료할 수 있고, 그때 요청한 계정 작업은 그 조회가 끝난 뒤
 이어서 실행합니다. 자동 조회는 다른 작업의 안내를 지우지 않고 자신이 띄운 오류만 다음 성공 때 지웁니다.
 Claude를 종료할 때는 쿠키 DB를 쥔 보조 프로세스까지 끝나길 기다리고, Codex는 본 앱 종료만 확인합니다.
+`NSWorkspace`에 보이지 않는 `Claude Helper` 프로세스는 실행 경로로 찾아 제한 시간까지 기다립니다.
 
 `ClaudeAuthService`는 `~/Library/Application Support/Claude/config.json`의 인증 캐시와
 계정 UUID, 같은 프로필의 쿠키 파일을 함께 저장·복원합니다. 스냅샷과 메타데이터는
@@ -149,9 +151,9 @@ Code OAuth가 아직 없는 일반 데스크톱 로그인은 `ClaudeWebClient`�
 
 사용량의 기본 출처는 Claude 데스크톱이 남기는 `plan-usage-history.json`입니다.
 `ClaudeDesktopUsage`가 버전 2 형식의 표본(`org`, `t`, `u.fh`, `u.sd`)을 읽으며 키체인과
-네트워크를 쓰지 않습니다. 표본에는 조직만 있으므로 `~/Library/Logs/Claude/main.log`의 계정
-로드 기록으로 표본 직전에 열린 계정을 확인하고, 그 시점의 로그가 없으면 `claude-code-sessions`
-폴더와 로그를 합쳐 한 계정만 쓰는 조직일 때만 귀속합니다. 여러 계정이 함께 쓰는 조직은 추측하지
+네트워크를 쓰지 않습니다. 표본에는 조직만 있으므로 `~/Library/Logs/Claude/main.log`와 회전된
+이전 파일(`main1.log`, `main2.log`)의 계정 로드 기록으로 표본 직전에 열린 계정을 확인하고,
+그 시점의 로그가 없으면 `claude-code-sessions` 폴더와 로그를 합쳐 한 계정만 쓰는 조직일 때만 귀속합니다. 여러 계정이 함께 쓰는 조직은 추측하지
 않습니다. 쿠키 세션으로 실시간 조회할 때는 같은 로그에서 계정이 마지막으로 연 조직을 먼저 고르고,
 서버의 조직 목록에 없으면 채팅 조직을 사용합니다.
 두 기간은 따로 변환해 미제공 값과 실제 0%를 구분하고, 표본에 없는 초기화 시각은 만들지 않습니다.
