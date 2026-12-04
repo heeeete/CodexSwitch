@@ -11,7 +11,7 @@ colors:
   menu-text: '#f1f1f3'
   menu-muted: '#b0b1b6'
   usage: '#64c5b4'
-  switch: '#287ced'
+  switch: '#1f6feb'
 typography:
   display:
     fontFamily: '-apple-system, BlinkMacSystemFont, Helvetica Neue, Apple SD Gothic Neo, sans-serif'

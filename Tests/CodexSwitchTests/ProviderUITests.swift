@@ -231,6 +231,11 @@ final class ProviderUITests: LocalizedTestCase {
                 primary: nil, secondary: UsageWindow(usedPercent: 40, windowMinutes: 10_080, resetsAt: 1_900_000_000),
                 planType: nil))
             XCTAssertGreaterThan(partial, withReset + 8)
+            // 초기화 시각이 지난 값은 숫자 대신 새 값을 얻는 방법을 안내하며, 두 서비스의 문구 모두 메뉴 안에 들어간다.
+            let expiredUsage = UsageSnapshot(
+                primary: nil, secondary: UsageWindow(usedPercent: 40, windowMinutes: 10_080, resetsAt: 1_000), planType: nil)
+            _ = try render("expired", usage: expiredUsage)
+            _ = try render("expired-codex", authMode: "chatgpt", usage: expiredUsage)
             // 모델별 주간 한도가 있으면 두 기간 아래에 한 칸 더 보여 주고 메뉴 높이 안에 들어간다.
             var both = UsageSnapshot(primary: UsageWindow(usedPercent: 0, windowMinutes: 300, resetsAt: nil),
                                      secondary: UsageWindow(usedPercent: 6, windowMinutes: 10_080, resetsAt: 1_900_000_000),

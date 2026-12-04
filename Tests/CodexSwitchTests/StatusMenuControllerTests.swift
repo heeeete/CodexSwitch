@@ -142,6 +142,39 @@ final class StatusMenuControllerTests: LocalizedTestCase {
         XCTAssertFalse(store.isBusy)
     }
 
+    // 1분마다 도는 새로 고침 중에는 종료할 수 있어야 하므로 종료 항목을 끄지 않는다.
+    func testQuitStaysAvailableWhileRefreshing() async throws {
+        _ = NSApplication.shared
+        let previousMenu = NSApp.mainMenu
+        let suite = "StatusQuitTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.set(false, forKey: "autoRefreshEnabled")
+        let service = GatedRefreshService()
+        let store = AccountStore(authService: service, userDefaults: defaults, resetCreditLoader: { _ in [] })
+        // 계정이 있어야 일반 새로 고침 경로를 탄다.
+        store.applyPreviewRegistry(AccountRegistry(schemaVersion: 3, activeAccountKey: "work", api: nil, accounts: [
+            CodexAccount(accountKey: "work", email: "work@example.com", alias: nil, accountName: nil, plan: nil,
+                         authMode: "chatgpt", lastUsedAt: nil, lastUsageAt: nil, lastUsage: nil)
+        ]))
+        let controller = StatusMenuController(store: store, updateStore: UpdateStore())
+        defer {
+            controller.stop()
+            NSApp.mainMenu = previousMenu
+            defaults.removePersistentDomain(forName: suite)
+        }
+        let quitItem = try XCTUnwrap(controller.menu.items.first { $0.keyEquivalent == "q" })
+        // 조회는 풀어 줄 때까지 끝나지 않으므로, 관찰 경로가 반영된 뒤의 상태를 시간에 쫓기지 않고 확인한다.
+        store.refresh()
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertTrue(store.isRefreshing)
+        XCTAssertFalse(store.isAccountOperationBusy)
+        XCTAssertTrue(quitItem.isEnabled)
+        XCTAssertNil(quitItem.toolTip)
+        await service.release()
+        for _ in 0..<200 where store.isBusy { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertFalse(store.isBusy)
+    }
+
     // 작업 중 열었던 메뉴에서도 작업 종료 후 단축키가 살아 있고 설정 창은 재사용한다.
     func testCommandsUseCurrentStateAndReuseSettingsWindow() async throws {
         _ = NSApplication.shared
@@ -163,11 +196,17 @@ final class StatusMenuControllerTests: LocalizedTestCase {
         let settingsIndex = try XCTUnwrap(controller.menu.items.firstIndex { $0.keyEquivalent == "," })
         let quitItem = try XCTUnwrap(controller.menu.items.first { $0.keyEquivalent == "q" })
         XCTAssertTrue(controller.menu.item(at: settingsIndex)!.isEnabled)
-        XCTAssertTrue(quitItem.isEnabled)
+        // 인증을 바꾸는 작업이나 재시작 대기 중에는 종료 항목을 끄고 이유를 설명으로 알린다.
+        XCTAssertFalse(quitItem.isEnabled)
+        XCTAssertEqual(quitItem.toolTip, "진행 중인 계정 작업이 끝나면 종료할 수 있어요.")
         controller.menu.performActionForItem(at: settingsIndex)
         XCTAssertNil(controller.settingsWindow)
 
         store.cancelUpdateRestart()
+        // 작업이 끝나면 열려 있던 메뉴에서도 관찰 경로로 종료 항목이 다시 켜진다.
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertTrue(quitItem.isEnabled)
+        XCTAssertNil(quitItem.toolTip)
         controller.menu.performActionForItem(at: settingsIndex)
         let firstWindow = try XCTUnwrap(controller.settingsWindow)
         firstWindow.close()
@@ -177,6 +216,10 @@ final class StatusMenuControllerTests: LocalizedTestCase {
         applicationMenu.performActionForItem(at: appSettingsIndex)
         XCTAssertTrue(firstWindow === controller.settingsWindow)
         XCTAssertTrue(firstWindow.isVisible)
+        // 설정 창을 ⌘W로 닫을 수 있도록 키 윈도우가 받는 닫기 명령을 앱 메뉴에 둔다.
+        let closeCommand = try XCTUnwrap(applicationMenu.items.first { $0.keyEquivalent == "w" })
+        XCTAssertEqual(closeCommand.action, #selector(NSWindow.performClose(_:)))
+        XCTAssertNil(closeCommand.target)
         // 열린 설정에서 업데이트 안내가 추가돼도 창 내부에 모두 들어가야 한다.
         UpdateUserDriver(store: updates).showReady { _ in }
         try await Task.sleep(for: .milliseconds(50))
@@ -185,5 +228,26 @@ final class StatusMenuControllerTests: LocalizedTestCase {
         XCTAssertGreaterThanOrEqual(firstWindow.contentLayoutRect.height, requiredHeight)
         controller.menuDidClose(controller.menu)
         XCTAssertNil(controller.menu.items.first?.view)
+    }
+}
+
+// 풀어 줄 때까지 새로 고침을 끝내지 않는 대역이며 실제 인증 파일이나 앱을 건드리지 않는다.
+private actor GatedRefreshService: AccountService {
+    private var released = false
+    private var waiter: CheckedContinuation<Void, Never>?
+    func release() {
+        released = true
+        waiter?.resume()
+        waiter = nil
+    }
+    func loadRegistry() -> AccountRegistry { .empty }
+    func loadOrImportLocalRegistry() -> AccountRegistry { .empty }
+    func refreshAccounts() async {
+        if !released { await withCheckedContinuation { waiter = $0 } }
+    }
+    func connectAccount() -> String { "" }
+    func switchAccount(accountKey: String) {}
+    func removeAccount(accountKey: String, expectedActive: Bool) -> AccountRemovalResult {
+        AccountRemovalResult(credentialCleanupComplete: true)
     }
 }

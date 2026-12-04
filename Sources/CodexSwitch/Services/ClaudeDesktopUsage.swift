@@ -77,6 +77,21 @@ enum ClaudeDesktopUsage {
         }, uniquingKeysWith: { first, _ in first })
     }
 
+    // 수십 MB의 로그를 통째로 해석하지 않도록 계정을 불러온 줄만 바이트 검색으로 골라낸다.
+    static func sessionLines(in log: Data) -> Data {
+        let marker = Data("Initialization succeeded".utf8)
+        var lines = Data()
+        var searchStart = log.startIndex
+        while let match = log.range(of: marker, in: searchStart..<log.endIndex) {
+            let lineStart = log[..<match.lowerBound].lastIndex(of: 10).map { log.index(after: $0) } ?? log.startIndex
+            let lineEnd = log[match.upperBound...].firstIndex(of: 10) ?? log.endIndex
+            lines.append(log[lineStart..<lineEnd])
+            lines.append(10)
+            searchStart = lineEnd
+        }
+        return lines
+    }
+
     // 로그 시각은 시간대 표기가 없는 현지 시각이며 파일 순서를 그대로 유지한다.
     static func sessions(log: Data, timeZone: TimeZone = .current) -> [Session] {
         let pattern = #"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) .*Initialization succeeded.*accountId=([0-9a-fA-F-]{36}), orgId=([0-9a-fA-F-]{36})"#

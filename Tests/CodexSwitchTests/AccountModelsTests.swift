@@ -178,7 +178,7 @@ final class AccountModelsTests: LocalizedTestCase {
         XCTAssertEqual(registry.accounts.first?.usageMeters.map(\.remainingPercent), [75])
     }
 
-    // 재설정 시각이 지난 창은 완전히 회복된 상태이며 과거 시각을 노출하지 않는다.
+    // 재설정 시각이 지난 창은 값을 회복된 것으로 두되 만료로 표시하고 과거 시각을 노출하지 않는다.
     func testExpiredUsageWindowShowsFullRemainingWithoutResetDate() throws {
         let window = UsageWindow(
             usedPercent: 78,
@@ -192,6 +192,12 @@ final class AccountModelsTests: LocalizedTestCase {
 
         XCTAssertEqual(meter.remainingPercent, 100)
         XCTAssertNil(meter.resetsAt)
+        // 화면에는 새 기록 없이 100%로 단정하지 않도록 숫자 대신 빈 값으로 표시한다.
+        XCTAssertTrue(meter.isExpired)
+        XCTAssertEqual(meter.remainingText, "—")
+        let current = try XCTUnwrap(UsageMeter(window: window, now: Date(timeIntervalSince1970: 99)))
+        XCTAssertFalse(current.isExpired)
+        XCTAssertEqual(current.remainingText, "22%")
     }
 
     // 정확한 reset timestamp를 일·시간·분 단위의 짧은 카운트다운으로 표시한다.

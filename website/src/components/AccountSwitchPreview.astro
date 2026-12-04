@@ -12,7 +12,7 @@ const d = demoCopy[lang];
     {demoAccounts.map((account, i) => <div class:list={['switch-detail-row', { 'is-current': i === 0, 'is-highlighted': i === 1 }]}>
       <Icon name="check" />
       <span>{account.email}</span>
-      <span class="switch-detail-usage">{lang === 'ko' ? `주간 ${account.remaining}% 남음 · 방금` : `Weekly ${account.remaining}% left · just now`}</span>
+      <span class="switch-detail-usage">{lang === 'ko' ? `주간 ${account.remaining}% 남음 · 방금` : `Weekly ${account.remaining}% left · Just now`}</span>
     </div>)}
   </div>
 </div>

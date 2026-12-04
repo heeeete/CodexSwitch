@@ -109,5 +109,10 @@ final class ClaudeDesktopUsageTests: XCTestCase {
             ClaudeDesktopUsage.Session(startedAtMS: 1_794_981_454_000, account: first, organization: personal),
             ClaudeDesktopUsage.Session(startedAtMS: 1_794_981_476_000, account: second, organization: shared)
         ])
+        // 큰 로그에서는 계정을 불러온 줄만 먼저 골라내며, 그 결과로도 같은 세션을 읽는다.
+        let filtered = ClaudeDesktopUsage.sessionLines(in: Data(log.utf8))
+        XCTAssertEqual(String(decoding: filtered, as: UTF8.self).split(separator: "\n").count, 2)
+        XCTAssertEqual(ClaudeDesktopUsage.sessions(log: filtered, timeZone: zone), sessions)
+        XCTAssertTrue(ClaudeDesktopUsage.sessionLines(in: Data()).isEmpty)
     }
 }

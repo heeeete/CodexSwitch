@@ -44,6 +44,22 @@ final class LocalizationTests: LocalizedTestCase {
         }
     }
 
+    // 동작 문구를 끼워 넣는 전환·제거 결과 안내가 영어에서도 두 서비스 모두 같은 문장 구조로 읽혀야 한다.
+    func testCredentialChangeNoticesComposeInEnglishForBothServices() {
+        UserDefaults.standard.set("en", forKey: L10n.preferenceKey)
+        for (action, expected) in [("전환", "Switched accounts"),
+                                   ("제거한 뒤 남은 계정으로 전환", "Removed account and switched to a remaining account")] {
+            let name = "me@example.com"
+            for (app, opened, closed) in [
+                ("ChatGPT", "%@ 계정을 %@하고 ChatGPT를 열었습니다.", "%@ 계정을 %@했습니다. ChatGPT는 닫힌 상태입니다."),
+                ("Claude", "%@ 계정을 %@하고 Claude를 열었습니다.", "%@ 계정을 %@했습니다. Claude는 닫힌 상태입니다.")
+            ] {
+                XCTAssertEqual(L10n.text(opened, name, L10n.text(action)), "\(name) — \(expected). \(app) was opened.")
+                XCTAssertTrue(L10n.text(closed, name, L10n.text(action)).hasPrefix("\(name) — \(expected). \(app) "), closed)
+            }
+        }
+    }
+
     // 계정과 업데이트 상태는 그대로 두고 이미 열린 화면과 안내 문구만 즉시 바꾼다.
     func testLanguageChangesUpdateNativeMenusAndExistingMessages() async throws {
         _ = NSApplication.shared

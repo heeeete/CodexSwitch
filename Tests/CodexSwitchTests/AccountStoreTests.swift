@@ -65,12 +65,31 @@ final class AccountStoreTests: LocalizedTestCase {
         XCTAssertEqual(invocationCount, 1)
     }
 
+    // 계정 없이 시작한 Codex도 새로 고침을 누르면 그 뒤에 생긴 기존 로그인을 다시 가져온다.
+    func testRefreshImportsLoginThatAppearedAfterEmptyStart() async throws {
+        let suite = "StoreEmptyRefresh-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.set(false, forKey: "autoRefreshEnabled")
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let service = LateLoginService()
+        let store = AccountStore(authService: service, userDefaults: defaults, resetCreditLoader: { _ in [] })
+        await store.loadLocalAccounts()
+        XCTAssertTrue(store.accounts.isEmpty)
+        store.refresh()
+        for _ in 0..<200 where store.isBusy { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(store.accounts.map(\.account.email), ["late@example.com"])
+        let refreshCalls = await service.refreshCalls
+        XCTAssertEqual(refreshCalls, 0)
+    }
+
     // 새로 고침 취소가 helper 트리를 끝내고 UI busy 상태를 반드시 해제한다.
     func testCancelRefreshClearsBusyStateAndKillsHelper() async throws {
         let rootURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("CodexSwitchStoreCancel-\(UUID().uuidString)", isDirectory: true)
         defer { try? FileManager.default.removeItem(at: rootURL) }
         try FileManager.default.createDirectory(at: rootURL, withIntermediateDirectories: true)
+        // 계정이 없는 상태의 새로 고침은 기존 로그인이 있을 때만 helper를 실행하므로 로그인 파일을 둔다.
+        try Data("{}".utf8).write(to: rootURL.appendingPathComponent("auth.json"))
 
         let helperURL = rootURL.appendingPathComponent("codex-auth")
         let pidURL = rootURL.appendingPathComponent("helper.pid")
@@ -118,5 +137,26 @@ final class AccountStoreTests: LocalizedTestCase {
                 .trimmingCharacters(in: .whitespacesAndNewlines)
         )!
         XCTAssertNotEqual(Darwin.kill(helperPID, 0), 0)
+    }
+}
+
+// 첫 가져오기에는 계정이 없고, 그 뒤에 로그인이 생긴 상황을 실제 인증 파일 없이 재현한다.
+private actor LateLoginService: AccountService {
+    private var importCalls = 0
+    private(set) var refreshCalls = 0
+    func loadRegistry() -> AccountRegistry { .empty }
+    func loadOrImportLocalRegistry() -> AccountRegistry {
+        importCalls += 1
+        guard importCalls > 1 else { return .empty }
+        return AccountRegistry(schemaVersion: 3, activeAccountKey: "late", api: nil, accounts: [
+            CodexAccount(accountKey: "late", email: "late@example.com", alias: nil, accountName: nil, plan: nil,
+                         authMode: "chatgpt", lastUsedAt: nil, lastUsageAt: nil, lastUsage: nil)
+        ])
+    }
+    func refreshAccounts() { refreshCalls += 1 }
+    func connectAccount() -> String { "" }
+    func switchAccount(accountKey: String) {}
+    func removeAccount(accountKey: String, expectedActive: Bool) -> AccountRemovalResult {
+        AccountRemovalResult(credentialCleanupComplete: true)
     }
 }

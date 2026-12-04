@@ -353,6 +353,36 @@ final class ClaudeAuthServiceTests: XCTestCase {
         XCTAssertEqual(accounts[1].lastUsageAt, now - 100)
     }
 
+    // 오래 켜 둔 Claude는 계정을 불러온 줄 뒤에 로그가 계속 쌓이고 파일도 회전되므로, 그 줄이 멀리 있어도 기록의 주인을 찾는다.
+    func testAccountLoadIsFoundBehindLaterLogOutputAndInRotatedLog() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanup() }
+        try fixture.setLive(firstID, cookies: "cookies-first")
+        try fixture.saveRegistry([firstID, secondID])
+        try fixture.linkOrganization(sharedOrg, to: firstID)
+        try fixture.linkOrganization(sharedOrg, to: secondID)
+        let now = Int64(Date().timeIntervalSince1970)
+        try fixture.writeHistory([(now - 100, sharedOrg, ["fh": 70, "sd": 80])])
+        // 계정을 불러온 뒤 5MB의 다른 로그가 이어져도 공유 조직의 기록을 그 계정에 붙인다.
+        try fixture.writeLog([(now - 200, secondID, sharedOrg)], padding: 5_000_000)
+        let service = fixture.service(keychainAvailable: false)
+        do { try await service.refreshAccounts(interactive: false) } catch {}
+        var accounts = try await service.loadRegistry().accounts
+        XCTAssertNil(accounts[0].lastUsage)
+        XCTAssertEqual(accounts[1].lastUsage?.secondary?.usedPercent, 80)
+
+        // 로그가 회전돼 현재 파일에 계정을 불러온 줄이 없으면 이전 파일에서 찾는다.
+        let logs = fixture.root.appendingPathComponent("Logs", isDirectory: true)
+        try FileManager.default.moveItem(at: logs.appendingPathComponent("main.log"), to: logs.appendingPathComponent("main1.log"))
+        try fixture.writeLog([], padding: 1_000)
+        try fixture.writeHistory([(now - 100, sharedOrg, ["fh": 70, "sd": 80]), (now - 50, sharedOrg, ["fh": 75, "sd": 85])])
+        do { try await service.refreshAccounts(interactive: false) } catch {}
+        accounts = try await service.loadRegistry().accounts
+        XCTAssertNil(accounts[0].lastUsage)
+        XCTAssertEqual(accounts[1].lastUsage?.secondary?.usedPercent, 85)
+        XCTAssertEqual(accounts[1].lastUsageAt, now - 50)
+    }
+
     // 온라인 값은 오래된 표본으로 덮지 않고, 더 새로운 표본은 유효한 초기화 시각을 이어받는다.
     func testNewerSourceWinsAndKeepsValidResetTime() async throws {
         let fixture = try Fixture()
@@ -714,13 +744,16 @@ final class ClaudeAuthServiceTests: XCTestCase {
                 withIntermediateDirectories: true)
         }
 
-        func writeLog(_ loads: [(Int64, String, String)]) throws {
+        // padding은 계정을 불러온 줄 뒤에 이어지는 다른 로그의 분량(바이트)이다.
+        func writeLog(_ loads: [(Int64, String, String)], padding: Int = 0) throws {
             let formatter = DateFormatter()
             formatter.locale = Locale(identifier: "en_US_POSIX")
             formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-            let lines = loads.map {
+            var lines = loads.map {
                 "\(formatter.string(from: Date(timeIntervalSince1970: Double($0.0)))) [info] [LocalSessionManager] Initialization succeeded — accountId=\($0.1), orgId=\($0.2), existingSessions=0"
             }
+            let other = "\(formatter.string(from: Date())) [info] [plan-usage] background poll paused: tray not opened recently"
+            lines.append(contentsOf: Array(repeating: other, count: padding / (other.utf8.count + 1)))
             let directory = root.appendingPathComponent("Logs", isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             try Data(lines.joined(separator: "\n").utf8).write(to: directory.appendingPathComponent("main.log"))

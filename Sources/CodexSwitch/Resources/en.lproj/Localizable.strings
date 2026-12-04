@@ -34,6 +34,11 @@
 "사용량 정보 없음" = "No usage data";
 "주간" = "Weekly";
 "%@ 재조회 필요" = "%@ needs refresh";
+"‘계정 변경’에서 사용할 계정을 선택해 주세요." = "Choose an account to use from Switch Account.";
+"Claude를 닫고 새 계정으로 로그인할까요?" = "Close Claude and sign in to a new account?";
+"실행 중인 Claude를 닫고 로그인 화면을 엽니다. 진행 중인 대화나 작업이 있다면 먼저 마쳐 주세요. 로그인을 마치거나 추가를 취소하면 기존 계정으로 돌아옵니다." = "CodexSwitch will close the running Claude app and open its sign-in screen. Finish any conversation or task in progress first. When you finish signing in or cancel adding, your previous account is restored.";
+"계속" = "Continue";
+"%@ 초기화 지남" = "%@ reset passed";
 "%@ %@%% 남음" = "%1$@ %2$@%% left";
 "조회 시각 없음" = "Time unavailable";
 "방금" = "Just now";
@@ -65,6 +70,7 @@
 "계정 제거" = "Remove Account";
 "계정 추가" = "Add Account";
 "설정…" = "Settings…";
+"창 닫기" = "Close Window";
 "CodexSwitch · 현재 계정 없음" = "CodexSwitch · No current account";
 "CodexSwitch, 현재 계정 없음" = "CodexSwitch, no current account";
 "추가 취소" = "Cancel Adding Account";
@@ -75,6 +81,7 @@
 "“%@”은 현재 사용 중인 계정입니다. 제거하면 ChatGPT를 안전하게 닫고 남은 계정으로 전환합니다. %@" = "“%1$@” is the current account. Removing it will safely close ChatGPT and switch to a remaining account. %2$@";
 "이 Mac에 저장된 “%@”의 인증 정보만 제거합니다. %@" = "Only the authentication data for “%1$@” stored on this Mac will be removed. %2$@";
 "진행 중인 계정 작업이 끝나면 업데이트할 수 있어요." = "You can update after the current account operation finishes.";
+"진행 중인 계정 작업이 끝나면 종료할 수 있어요." = "You can quit after the current account operation finishes.";
 "사용량 새로 고침 취소" = "Cancel usage refresh";
 "사용량과 쿠폰 새로 고침" = "Refresh usage and reset credits";
 "사용량 새로 고침" = "Refresh usage";
@@ -95,6 +102,7 @@
 "%@장" = "Credits: %@";
 "쿠폰 조회 중…" = "Loading reset credits…";
 "쿠폰을 조회하지 못했어요. 새로고침해 주세요." = "Could not load reset credits. Please refresh.";
+"저장된 로그인이 만료돼 쿠폰을 조회하지 못했어요. Codex나 ChatGPT를 한 번 사용한 뒤 새로고침해 주세요." = "The saved sign-in has expired, so reset credits could not be loaded. Use Codex or ChatGPT once, then refresh.";
 "사용 가능한 쿠폰 없음" = "No available reset credits";
 "쿠폰 %@" = "Credit %@";
 "현재 계정" = "Current account";
@@ -102,6 +110,8 @@
 "남음" = "left";
 "초기화까지" = "Resets in";
 "%@%% 사용" = "%@%% used";
+"초기화 시각이 지났습니다. Codex를 사용하면 새 값이 표시됩니다." = "The reset time has passed. Use Codex to see a new value.";
+"초기화 시각이 지났습니다. 새로고침하면 새 값이 표시됩니다." = "The reset time has passed. Refresh to see a new value.";
 "방금 갱신" = "Just refreshed";
 "갱신 %@분 전" = "Refreshed %@m ago";
 "갱신 %@시간 전" = "Refreshed %@h ago";
@@ -145,8 +155,8 @@
 " Claude는 닫힌 상태입니다." = " Claude is closed.";
 "계정을 제거하고 이 Mac의 Claude 인증을 해제했습니다.%@" = "The account was removed and Claude authentication was cleared on this Mac.%@";
 "Claude에서 새 계정으로 로그인해 주세요. 완료 후 기존 계정으로 돌아옵니다." = "Sign in to your new account in Claude. Your previous account will be restored afterward.";
-"%@ 계정을 %@했습니다. Claude는 닫힌 상태입니다." = "Account %@ was %@. Claude is closed.";
-"%@ 계정을 %@하고 Claude를 열었습니다." = "Account %@ was %@ and Claude was opened.";
+"%@ 계정을 %@했습니다. Claude는 닫힌 상태입니다." = "%1$@ — %2$@. Claude is closed.";
+"%@ 계정을 %@하고 Claude를 열었습니다." = "%1$@ — %2$@. Claude was opened.";
 "Claude 인증을 원래 상태로 복구하지 못했습니다. Claude를 열지 말고 로컬 백업을 확인해 주세요." = "Could not restore Claude authentication. Keep Claude closed and check the local backup.";
 "Claude가 종료되지 않았습니다. 직접 종료한 뒤 다시 시도해 주세요." = "Claude did not quit. Quit it manually and try again.";
 "Claude 앱 위치를 찾지 못했습니다. Claude를 설치한 뒤 다시 시도해 주세요." = "Could not find the Claude app. Install Claude and try again.";

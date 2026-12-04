@@ -21,7 +21,13 @@ enum SystemConfirmationAlert {
         confirmButton.hasDestructiveAction = confirmIsDestructive
         alert.addButton(withTitle: cancelTitle)
 
-        let response = runModal?(alert) ?? alert.runModal()
-        return response == .alertFirstButtonReturn
+        if let runModal { return runModal(alert) == .alertFirstButtonReturn }
+        // 메뉴가 닫힌 뒤의 메뉴바 앱은 비활성 상태라, 먼저 활성화하지 않으면 확인창이 키 입력(Return·Esc)을 받지 못한다.
+        let previousApp = NSWorkspace.shared.frontmostApplication
+        NSApp.activate(ignoringOtherApps: true)
+        let confirmed = alert.runModal() == .alertFirstButtonReturn
+        // 확인창 때문에 가져온 포커스는 쓰던 앱으로 돌려주고, 설정 창을 보던 중이었다면 그대로 둔다.
+        if let previousApp, previousApp != .current { previousApp.activate(options: []) }
+        return confirmed
     }
 }

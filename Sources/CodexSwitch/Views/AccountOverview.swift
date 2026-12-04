@@ -37,6 +37,14 @@ struct AccountOverview: View {
                         .padding(.vertical, 12)
                 }
             }
+        } else {
+            // 저장된 계정은 있지만 사용 중인 계정이 없으면, 빈 화면 대신 어디서 고르는지 안내한다.
+            Text(L10n.text("‘계정 변경’에서 사용할 계정을 선택해 주세요."))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
         }
     }
 
@@ -71,6 +79,10 @@ struct ResetCreditSection: View {
                         .frame(height: 84, alignment: .topLeading)
                 case .failed:
                     statusText(L10n.text("쿠폰을 조회하지 못했어요. 새로고침해 주세요."))
+                        .frame(height: 84, alignment: .topLeading)
+                case .signInExpired:
+                    // 새로 고침만으로는 풀리지 않는 실패라, 로그인을 갱신하는 방법을 함께 안내한다.
+                    statusText(L10n.text("저장된 로그인이 만료돼 쿠폰을 조회하지 못했어요. Codex나 ChatGPT를 한 번 사용한 뒤 새로고침해 주세요."))
                         .frame(height: 84, alignment: .topLeading)
                 case let .loaded(credits):
                     let available = ResetCredit.available(in: credits, at: context.date)
@@ -236,6 +248,10 @@ private struct ActiveAccountDetail: View {
             // 모델별 주간 한도는 전체 한도 아래에 이어서 보여 준다.
             let meters = base + (item.account.lastUsage?.scoped ?? []).compactMap { UsageMeter(window: $0, now: context.date) }
             let isClaude = item.account.authMode == "claude"
+            // 초기화가 지난 값은 숫자 대신 새 값을 얻는 방법을 안내하며, 그 방법은 서비스마다 다르다.
+            let expiredHint = isClaude
+                ? L10n.text("초기화 시각이 지났습니다. 새로고침하면 새 값이 표시됩니다.")
+                : L10n.text("초기화 시각이 지났습니다. Codex를 사용하면 새 값이 표시됩니다.")
             VStack(spacing: 14) {
                 if meters.isEmpty {
                     // 값이 없는 이유와 다음 행동을 원인별로 보여 주고, 공식 화면에서 확인할 곳을 함께 안내한다.
@@ -256,7 +272,8 @@ private struct ActiveAccountDetail: View {
                     .frame(maxWidth: .infinity, minHeight: 50, alignment: .leading)
                 } else {
                     ForEach(meters) { meter in
-                        DetailedUsageMeterRow(meter: meter, date: context.date, isCompact: meters.count > 1)
+                        DetailedUsageMeterRow(meter: meter, date: context.date, isCompact: meters.count > 1,
+                                              expiredHint: expiredHint)
                     }
                     // Claude가 한 기간만 제공하면 빠진 기간을 0%로 오해하지 않게 따로 알린다.
                     if isClaude, base.count == 1, let missing = [300, 10_080].first(where: { $0 != base[0].windowMinutes }),
@@ -283,6 +300,7 @@ private struct DetailedUsageMeterRow: View {
     let meter: UsageMeter
     let date: Date
     let isCompact: Bool
+    let expiredHint: String
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -292,10 +310,14 @@ private struct DetailedUsageMeterRow: View {
                     Text(meter.displayTitle).font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.secondary)
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                        Text("\(meter.remainingPercent)%")
+                        // 초기화가 지난 값은 메뉴 막대와 같이 숫자 없이 표시해 100% 남은 것으로 읽히지 않게 한다.
+                        Text(meter.remainingText)
                             .font(.system(size: isCompact ? 32 : 40, weight: .bold, design: .rounded))
                             .monospacedDigit()
-                        Text(L10n.text("남음")).font(.system(size: 16, weight: .medium)).foregroundStyle(.secondary)
+                            .foregroundStyle(meter.isExpired ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                        if !meter.isExpired {
+                            Text(L10n.text("남음")).font(.system(size: 16, weight: .medium)).foregroundStyle(.secondary)
+                        }
                     }
                 }
                 Spacer(minLength: 8)
@@ -314,13 +336,14 @@ private struct DetailedUsageMeterRow: View {
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.secondary.opacity(0.18))
                     Capsule().fill(barColor)
-                        .frame(width: proxy.size.width * CGFloat(meter.remainingPercent) / 100)
+                        .frame(width: meter.isExpired ? 0 : proxy.size.width * CGFloat(meter.remainingPercent) / 100)
                 }
             }
             .frame(height: 10)
             .accessibilityHidden(true)
             HStack {
-                Text(L10n.text("%@%% 사용", String(100 - meter.remainingPercent)))
+                Text(meter.isExpired ? expiredHint : L10n.text("%@%% 사용", String(100 - meter.remainingPercent)))
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 if let daily = meter.dailyAllowance(at: date) {
                     Text(L10n.text("하루 약 %@%%씩 사용 가능", String(daily)))

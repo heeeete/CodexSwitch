@@ -108,10 +108,9 @@ struct MenuContentView: View {
             .onHover { hovering in
                 refreshIsHovered = hovering
             }
-            // Claude는 저장 계정이 없어도 기존 로그인 가져오기와 중단된 작업 복구를 재시도한다.
+            // 저장 계정이 없어도 기존 로그인 가져오기와 중단된 작업 복구를 재시도할 수 있게 둔다.
             // 다른 서비스는 계정 작업 중일 때만 막고, 그 서비스의 새로 고침과는 따로 실행할 수 있다.
-            .disabled(((store.isBusy || isProviderSelectionDisabled) && !store.isRefreshing)
-                      || (store.provider == .codex && store.accounts.isEmpty))
+            .disabled((store.isBusy || isProviderSelectionDisabled) && !store.isRefreshing)
             .help(
                 store.isRefreshing
                     ? L10n.text("사용량 새로 고침 취소")
@@ -125,17 +124,18 @@ struct MenuContentView: View {
 
     @ViewBuilder
     private var content: some View {
-        if store.accounts.isEmpty {
-            emptyState
-        } else {
-            VStack(spacing: 0) {
-                if let notice = store.notice {
-                    NoticeBanner(notice: notice) {
-                        store.dismissNotice()
-                    }
-                    .id(notice.id)
+        // 계정이 없을 때의 안내도 같은 배너로 보여 줘, 긴 오류가 잘리지 않고 닫을 수 있게 한다.
+        VStack(spacing: 0) {
+            if let notice = store.notice {
+                NoticeBanner(notice: notice) {
+                    store.dismissNotice()
                 }
+                .id(notice.id)
+            }
 
+            if store.accounts.isEmpty {
+                emptyState
+            } else {
                 AccountOverview(
                     accounts: store.accounts,
                     activeAccountKey: store.activeAccountKey,
@@ -171,14 +171,6 @@ struct MenuContentView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(CodexSwitchDesign.secondaryText(for: colorScheme))
                     .multilineTextAlignment(.center)
-            }
-
-            if let notice = store.notice {
-                Text(notice.message)
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundStyle(noticeTextColor(for: notice.style))
-                    .multilineTextAlignment(.center)
-                    .lineLimit(3)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 210)
@@ -267,13 +259,6 @@ struct MenuContentView: View {
         Divider()
     }
 
-    private func noticeTextColor(for style: AccountStore.NoticeStyle) -> Color {
-        switch style {
-        case .success: CodexSwitchDesign.successText(for: colorScheme)
-        case .warning: CodexSwitchDesign.warningText(for: colorScheme)
-        case .error: CodexSwitchDesign.errorText(for: colorScheme)
-        }
-    }
 }
 
 // 명령 결과를 짧고 닫을 수 있는 상태 배너로 표시한다.
