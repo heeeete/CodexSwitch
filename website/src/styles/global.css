@@ -4,7 +4,7 @@
   --bg: #0b0c0e; --surface: #111215; --text: #f1f2f3; --muted: #96989e; --line: #27292e;
   --button: #f1f2f3; --button-text: #151619; --screen: #111214;
   --menu: #27282c; --menu-text: #f1f1f3; --menu-muted: #b0b1b6; --menu-line: #414247; --menu-hover: #393b40;
-  --usage: #64c5b4; --switch: #1f6feb;
+  --usage: #64c5b4; --usage-soft: #2f5c57; --usage-short: #f56b57; --usage-text: #64c5b4; --short-text: #f56b57; --switch: #1f6feb;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --font: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', 'Apple SD Gothic Neo', sans-serif;
   --mono: ui-monospace, 'SFMono-Regular', Menlo, monospace;
@@ -15,6 +15,7 @@
   --bg: #fafafa; --surface: #f0f0f1; --text: #191a1d; --muted: #64676e; --line: #dedfe2;
   --button: #202124; --button-text: #fff; --screen: #f3f3f4;
   --menu: #fafafb; --menu-text: #242528; --menu-muted: #606269; --menu-line: #dcdde0; --menu-hover: #e6e7eb; --usage: #278978;
+  --usage-soft: #a9ded5; --usage-text: #0a6e5c; --short-text: #b02e21;
 }
 /* 공통 타이포그래피와 접근성. 내용은 애니메이션 없이도 항상 표시한다. */
 * { box-sizing: border-box; }
@@ -175,9 +176,17 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .meter-reset { display: flex; flex-direction: column; justify-content: center; gap: 4px; min-height: 38px; padding-left: 19px; border-left: 1px solid var(--menu-line); }
 .meter-reset > span { font-size: 11px; color: var(--menu-muted); }
 .meter-reset > strong { font-family: var(--mono); font-size: 16px; font-weight: 600; white-space: nowrap; }
-.usage-track { height: 10px; border-radius: 99px; background: color-mix(in srgb, var(--menu-text) 9%, transparent); overflow: hidden; }
-.usage-track > div { height: 100%; width: 100%; background: var(--usage); clip-path: inset(0 calc(100% - var(--remaining)) 0 0 round 99px); transition: clip-path 380ms var(--ease-out); }
-.meter-foot { margin-top: 8px; display: flex; justify-content: space-between; color: var(--menu-muted); font-size: 10px; line-height: 15px; gap: 8px; }
+.usage-track { position: relative; height: 10px; border-radius: 99px; background: color-mix(in srgb, var(--menu-text) 9%, transparent); overflow: hidden; }
+/* 구간은 모두 왼쪽 끝에서 시작해 겹치며, 잘라낸 오른쪽 끝도 둥글게 남긴다. */
+.usage-track > div { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--width)) 0 0 round 99px); transition: clip-path 380ms var(--ease-out); }
+.usage-today { --width: calc(var(--remaining) + var(--today)); background: color-mix(in srgb, var(--menu-text) 42%, transparent); }
+.usage-fill { --width: var(--remaining); background: var(--usage); }
+.usage-track[data-forecast='ok'] .usage-fill { background: var(--usage-soft); }
+.usage-track[data-forecast='short'] .usage-fill { background: var(--usage-short); }
+.usage-projected { --width: var(--projected); background: var(--usage); }
+.meter-foot { margin-top: 8px; display: flex; flex-direction: column; color: var(--menu-muted); font-size: 10px; line-height: 15px; gap: 2px; }
+.meter-foot > strong { font-weight: 500; color: var(--usage-text); }
+.meter-foot > strong[data-forecast='short'] { color: var(--short-text); }
 .credit-section { padding: 12px 16px; }
 .credit-heading { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; margin-bottom: 8px; line-height: 17px; }
 .credit-heading strong { font-weight: 600; }
@@ -237,7 +246,6 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .detail-surface .usage-meter, .detail-surface .credit-section { padding: 18px; }
 .detail-surface .meter-numbers { gap: 14px; }
 .detail-surface .meter-reset { padding-left: 14px; }
-.detail-surface .meter-foot { flex-wrap: wrap; gap: 2px 8px; }
 /* NSMenu의 현재 계정은 비활성 체크, 가리킨 다른 계정은 파란 행으로 표시된다. */
 .switch-detail { width: 100%; font-family: var(--font); color: var(--menu-text); }
 .switch-detail-command { display: flex; align-items: center; gap: 8px; width: 155px; padding: 8px 10px; margin: 0 0 4px 6px; border-radius: 7px; font-size: 12px; box-shadow: 0 3px 12px #0003; }
@@ -421,7 +429,6 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
   .detail-surface .meter-remaining > span { font-size: 14px; }
   .detail-surface .meter-reset { padding-left: 12px; }
   .detail-surface .meter-reset > strong { font-size: 14px; }
-  .detail-surface .meter-foot { flex-wrap: wrap; gap: 2px 8px; }
   .switch-proof { padding-inline: 8px; }
   .switch-detail-row { font-size: 9px; gap: 4px; padding-inline: 4px; }
   .preference-row { font-size: 11px; }

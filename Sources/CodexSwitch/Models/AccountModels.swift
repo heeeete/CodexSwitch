@@ -209,12 +209,30 @@ struct UsageMeter: Identifiable, Equatable, Sendable {
         }
     }
 
-    // 주간 잔여량을 남은 일수로 나누며 하루 미만이거나 초기화 시각이 없으면 생략한다.
-    func dailyAllowance(at now: Date = Date()) -> Int? {
-        guard windowMinutes == 10_080, let resetsAt else { return nil }
-        let days = resetsAt.timeIntervalSince(now) / 86_400
-        guard days >= 1 else { return nil }
-        return Int((Double(remainingPercent) / days).rounded())
+    // 이번 주기에 쓴 평균 속도를 초기화 시각까지 이어, 그때 남을 양이나 바닥나는 시점을 예측한다.
+    func forecast(at now: Date = Date()) -> UsageForecast? {
+        guard windowMinutes == 10_080, !isExpired, remainingPercent > 0, let resetsAt else { return nil }
+        let left = resetsAt.timeIntervalSince(now)
+        let elapsed = TimeInterval(windowMinutes * 60) - left
+        // 주기 초반에는 조금만 써도 예측이 크게 흔들려 하루가 지난 뒤부터 계산한다.
+        guard left > 0, elapsed >= 86_400 else { return nil }
+        let pace = Double(100 - remainingPercent) / elapsed
+        let remaining = Int((Double(remainingPercent) - pace * left).rounded())
+        // 남을 양이 1% 미만이면 여유로 보지 않고 바닥나는 시점을 알린다.
+        if remaining >= 1 { return .remainsAtReset(percent: remaining) }
+        return .runsOut(after: min(left, Double(remainingPercent) / pace))
+    }
+
+    // 그날 처음 읽은 값과 비교해 오늘 쓴 양을 구하며, 이번 주기가 오늘 시작됐다면 쓴 양 전체가 오늘 몫이다.
+    func usedToday(baseline: DailyUsageBaseline?, at now: Date = Date(), calendar: Calendar = .current) -> Int? {
+        guard windowMinutes == 10_080, !isExpired else { return nil }
+        let used = 100 - remainingPercent
+        if let resetsAt,
+           resetsAt.addingTimeInterval(-TimeInterval(windowMinutes * 60)) >= calendar.startOfDay(for: now) {
+            return used
+        }
+        guard let baseline, baseline.day == DailyUsageBaseline.day(now, calendar: calendar) else { return nil }
+        return max(0, used - baseline.usedPercent)
     }
 
     // 정확한 reset timestamp를 메뉴에 맞는 짧은 남은 시간으로 바꾼다.
@@ -238,15 +256,72 @@ struct UsageMeter: Identifiable, Equatable, Sendable {
     }
 }
 
+// 주간 사용량 예측 결과이며, 초기화 때 남을 양(여유)과 그 전에 바닥나는 경우(부족)를 구분한다.
+enum UsageForecast: Equatable, Sendable {
+    case remainsAtReset(percent: Int)
+    case runsOut(after: TimeInterval)
+
+    // 바닥날 때까지 남은 기간을 일·시간으로, 하루 미만은 시간·분으로 표시한다.
+    static func durationText(_ interval: TimeInterval) -> String {
+        let minutes = max(1, Int((interval / 60).rounded()))
+        if minutes >= 1_440 { return L10n.text("%@일 %@시간", String(minutes / 1_440), String(minutes % 1_440 / 60)) }
+        if minutes >= 60 { return L10n.text("%@시간 %@분", String(minutes / 60), String(minutes % 60)) }
+        return L10n.text("%@분", String(minutes))
+    }
+}
+
+// 오늘 사용량의 기준으로 삼는, 그날 처음 읽은 주간 사용량이다.
+struct DailyUsageBaseline: Codable, Equatable, Sendable {
+    let day: String
+    let usedPercent: Int
+
+    // 날짜가 바뀌었는지는 사용자의 현지 달력 기준 연-월-일로 판단한다.
+    static func day(_ date: Date, calendar: Calendar = .current) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return "\(parts.year ?? 0)-\(parts.month ?? 0)-\(parts.day ?? 0)"
+    }
+
+    // 계정별 주간 막대마다 그날의 첫 값을 남기고, 사라진 계정의 기록은 함께 버린다.
+    static func updated(
+        _ stored: [String: [String: DailyUsageBaseline]], accounts: [CodexAccount],
+        now: Date, calendar: Calendar = .current
+    ) -> [String: [String: DailyUsageBaseline]] {
+        let today = day(now, calendar: calendar)
+        var result: [String: [String: DailyUsageBaseline]] = [:]
+        for account in accounts {
+            var baselines = stored[account.id] ?? [:]
+            // Claude의 저장된 값은 어제 조회한 것일 수 있어 오늘 실제로 조회한 값만 기준으로 삼는다.
+            // Codex의 값은 이 Mac에서 마지막으로 쓴 시점의 기록이라, 어제 것이어도 그대로 오늘의 시작값이다.
+            let isUsable = account.authMode != "claude" || account.lastUsageAt.map {
+                day(Date(timeIntervalSince1970: TimeInterval($0)), calendar: calendar) == today
+            } ?? false
+            let windows = [account.lastUsage?.primary, account.lastUsage?.secondary].compactMap { $0 }
+                + (account.lastUsage?.scoped ?? [])
+            for meter in windows.compactMap({ UsageMeter(window: $0, now: now) })
+            where isUsable && meter.windowMinutes == 10_080 && !meter.isExpired {
+                let used = 100 - meter.remainingPercent
+                // 같은 날 값이 줄었다면 초기화된 것이므로 줄어든 값부터 다시 센다.
+                if let existing = baselines[meter.id], existing.day == today, existing.usedPercent <= used { continue }
+                baselines[meter.id] = DailyUsageBaseline(day: today, usedPercent: used)
+            }
+            if !baselines.isEmpty { result[account.id] = baselines }
+        }
+        return result
+    }
+}
+
 // 화면 동작은 변하지 않는 account_key를 식별자로 사용한다.
 struct AccountListItem: Identifiable, Sendable {
     let account: CodexAccount
     let refreshedAt: Date?
+    // 오늘 쓴 양을 계산할 기준값이며 주간 막대의 식별자로 찾는다.
+    let dailyBaselines: [String: DailyUsageBaseline]
 
     // 사용량 원본 시각과 별개로 앱이 조회를 완료한 시각을 표시한다.
-    init(account: CodexAccount, refreshedAt: Date? = nil) {
+    init(account: CodexAccount, refreshedAt: Date? = nil, dailyBaselines: [String: DailyUsageBaseline] = [:]) {
         self.account = account
         self.refreshedAt = refreshedAt
+        self.dailyBaselines = dailyBaselines
     }
 
     var id: String { account.id }

@@ -82,6 +82,30 @@ final class AccountStoreTests: LocalizedTestCase {
         XCTAssertEqual(refreshCalls, 0)
     }
 
+    // 그날 처음 읽은 주간 사용량은 앱을 다시 켜도 유지되어 오늘 쓴 양이 0부터 다시 세어지지 않는다.
+    func testDailyBaselineSurvivesRestart() throws {
+        let suite = "StoreDailyBaseline-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.set(false, forKey: "autoRefreshEnabled")
+        defer { defaults.removePersistentDomain(forName: suite) }
+        func registry(used: Int) throws -> AccountRegistry {
+            let data = try JSONSerialization.data(withJSONObject: [
+                "schema_version": 3, "active_account_key": "work",
+                "accounts": [["account_key": "work", "email": "work@example.com",
+                              "last_usage": ["primary": ["used_percent": used, "window_minutes": 10_080,
+                                                         "resets_at": Int(Date().timeIntervalSince1970) + 172_800]]]]
+            ])
+            return try JSONDecoder().decode(AccountRegistry.self, from: data)
+        }
+        AccountStore(userDefaults: defaults, resetCreditLoader: { _ in [] }).applyPreviewRegistry(try registry(used: 38))
+        let restarted = AccountStore(userDefaults: defaults, resetCreditLoader: { _ in [] })
+        restarted.applyPreviewRegistry(try registry(used: 50))
+        XCTAssertEqual(restarted.activeAccount?.dailyBaselines["10080|"]?.usedPercent, 38)
+        // 서비스별로 따로 저장해 같은 식별자의 다른 서비스 계정과 섞이지 않는다.
+        XCTAssertNotNil(defaults.data(forKey: "dailyUsageBaselines"))
+        XCTAssertNil(defaults.data(forKey: "claudeDailyUsageBaselines"))
+    }
+
     // 새로 고침 취소가 helper 트리를 끝내고 UI busy 상태를 반드시 해제한다.
     func testCancelRefreshClearsBusyStateAndKillsHelper() async throws {
         let rootURL = FileManager.default.temporaryDirectory

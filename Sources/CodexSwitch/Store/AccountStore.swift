@@ -55,6 +55,9 @@ final class AccountStore: ObservableObject {
     private var restartPreferenceKey: String {
         provider == .codex ? "restartCodexAfterSwitch" : "restartClaudeAfterSwitch"
     }
+    private var dailyBaselineKey: String {
+        provider == .codex ? "dailyUsageBaselines" : "claudeDailyUsageBaselines"
+    }
     private let authService: any AccountService
     private let userDefaults: UserDefaults
     private let autoRefreshInterval: Duration
@@ -446,12 +449,20 @@ final class AccountStore: ObservableObject {
         activeAccountKey = registry.activeAccountKey
         // 조회와 읽기가 성공한 뒤에만 기록하며 사용량이 같아도 완료 시각은 갱신한다.
         let refreshedAt = Date()
+        // 그날 처음 읽은 주간 사용량을 남겨 두어야 앱을 다시 켜도 오늘 쓴 양을 이어서 계산할 수 있다.
+        let stored = userDefaults.data(forKey: dailyBaselineKey)
+            .flatMap { try? JSONDecoder().decode([String: [String: DailyUsageBaseline]].self, from: $0) } ?? [:]
+        let baselines = DailyUsageBaseline.updated(stored, accounts: registry.accounts, now: refreshedAt)
+        if baselines != stored, let data = try? JSONEncoder().encode(baselines) {
+            userDefaults.set(data, forKey: dailyBaselineKey)
+        }
         accounts = registry.accounts.map { account in
             // Claude API 캐시는 실제 성공한 조회 시각을 표시해 오래된 값을 방금 조회한 것처럼 보이지 않는다.
             let timestamp = provider == .claude
                 ? account.lastUsageAt.map { Date(timeIntervalSince1970: Double($0)) }
                 : refreshedAt
-            return AccountListItem(account: account, refreshedAt: timestamp)
+            return AccountListItem(account: account, refreshedAt: timestamp,
+                                   dailyBaselines: baselines[account.id] ?? [:])
         }
         didCompleteInitialLoad = true
         refreshResetCredits()

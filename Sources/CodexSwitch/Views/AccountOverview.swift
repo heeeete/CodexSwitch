@@ -273,7 +273,7 @@ private struct ActiveAccountDetail: View {
                 } else {
                     ForEach(meters) { meter in
                         DetailedUsageMeterRow(meter: meter, date: context.date, isCompact: meters.count > 1,
-                                              expiredHint: expiredHint)
+                                              expiredHint: expiredHint, baseline: item.dailyBaselines[meter.id])
                     }
                     // Claude가 한 기간만 제공하면 빠진 기간을 0%로 오해하지 않게 따로 알린다.
                     if isClaude, base.count == 1, let missing = [300, 10_080].first(where: { $0 != base[0].windowMinutes }),
@@ -301,9 +301,13 @@ private struct DetailedUsageMeterRow: View {
     let date: Date
     let isCompact: Bool
     let expiredHint: String
+    // 오늘 쓴 양의 기준값이며 주간 막대에만 전달된다.
+    let baseline: DailyUsageBaseline?
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let forecast = meter.forecast(at: date)
+        let usedToday = meter.usedToday(baseline: baseline, at: date)
         VStack(alignment: .leading, spacing: 7) {
             HStack(alignment: .bottom) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -332,27 +336,63 @@ private struct DetailedUsageMeterRow: View {
                 .padding(.bottom, 4)
             }
             // 넓은 막대는 남은 비율을 그대로 채워 숫자와 시각 정보가 일치하게 한다.
+            // 구간마다 왼쪽 끝에서 시작하는 캡슐을 겹쳐 그려 모든 구간의 끝이 둥글게 보인다.
             GeometryReader { proxy in
+                let unit = proxy.size.width / 100
+                let remaining = meter.isExpired ? 0 : CGFloat(meter.remainingPercent)
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.secondary.opacity(0.18))
-                    Capsule().fill(barColor)
-                        .frame(width: meter.isExpired ? 0 : proxy.size.width * CGFloat(meter.remainingPercent) / 100)
+                    // 남은 양 바로 오른쪽에 오늘 쓴 만큼을 진한 회색으로 이어 붙인다.
+                    if let usedToday, usedToday > 0 {
+                        Capsule().fill(Color.secondary.opacity(0.55))
+                            .frame(width: unit * (remaining + CGFloat(usedToday)))
+                    }
+                    Capsule().fill(fillColor(forecast)).frame(width: unit * remaining)
+                    // 여유가 있을 때는 초기화 때 남을 양만 진하게 덧칠한다.
+                    if case .remainsAtReset(let percent) = forecast {
+                        Capsule().fill(CodexSwitchDesign.aqua).frame(width: unit * CGFloat(percent))
+                    }
                 }
             }
             .frame(height: 10)
             .accessibilityHidden(true)
-            HStack {
-                Text(meter.isExpired ? expiredHint : L10n.text("%@%% 사용", String(100 - meter.remainingPercent)))
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 8)
-                if let daily = meter.dailyAllowance(at: date) {
-                    Text(L10n.text("하루 약 %@%%씩 사용 가능", String(daily)))
-                        .fontWeight(.medium)
+            VStack(alignment: .leading, spacing: 2) {
+                if meter.isExpired {
+                    Text(expiredHint)
+                } else {
+                    // 막대의 색 구분을 글로도 알려, 색만으로 여유와 부족을 판단하지 않게 한다.
+                    switch forecast {
+                    case .remainsAtReset(let percent):
+                        Text(L10n.text("여유 · 이 속도면 초기화 때 약 %@%% 남음", String(percent)))
+                            .fontWeight(.medium)
+                            .foregroundStyle(CodexSwitchDesign.successText(for: colorScheme))
+                    case .runsOut(let after):
+                        Text(L10n.text("부족 · 이 속도면 약 %@ 뒤 소진", UsageForecast.durationText(after)))
+                            .fontWeight(.medium)
+                            .foregroundStyle(CodexSwitchDesign.errorText(for: colorScheme))
+                    case nil:
+                        EmptyView()
+                    }
+                    if let usedToday {
+                        Text(L10n.text("%@%% 사용 · 오늘 %@%%", String(100 - meter.remainingPercent), String(usedToday)))
+                    } else {
+                        Text(L10n.text("%@%% 사용", String(100 - meter.remainingPercent)))
+                    }
                 }
             }
+            .fixedSize(horizontal: false, vertical: true)
             .font(.system(size: 11)).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
+    }
+
+    // 예측이 있으면 남은 양 전체를 '그때까지 쓸 양'(옅은 색)이나 '바닥남'(경고색)으로 칠한다.
+    private func fillColor(_ forecast: UsageForecast?) -> Color {
+        switch forecast {
+        case .remainsAtReset: return CodexSwitchDesign.forecastUse(for: colorScheme)
+        case .runsOut: return CodexSwitchDesign.coral
+        case nil: return barColor
+        }
     }
 
     private var barColor: Color {
