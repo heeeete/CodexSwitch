@@ -299,19 +299,24 @@ final class AccountModelsTests: LocalizedTestCase {
         calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
         let now = Date(timeIntervalSince1970: 2_000_000)
         let reset = Int64(now.timeIntervalSince1970) + 2 * 86_400
-        func account(_ key: String, weekly: Double, model: Double? = nil, reset: Int64 = reset) throws -> CodexAccount {
+        func account(_ key: String, weekly: Double, model: Double? = nil, reset: Int64 = reset,
+                     claudeCheckedAt: Date? = nil) throws -> CodexAccount {
             var scoped: [[String: Any]] = []
             if let model {
                 scoped.append(["used_percent": model, "window_minutes": 10_080, "resets_at": reset, "scope": "Fable"])
             }
-            let data = try JSONSerialization.data(withJSONObject: [
-                "account_key": key, "email": "\(key)@example.com",
+            var fields: [String: Any] = ["account_key": key, "email": "\(key)@example.com"]
+            if let claudeCheckedAt {
+                fields["auth_mode"] = "claude"
+                fields["last_usage_at"] = Int64(claudeCheckedAt.timeIntervalSince1970)
+            }
+            let data = try JSONSerialization.data(withJSONObject: fields.merging([
                 "last_usage": [
                     "primary": ["used_percent": 40, "window_minutes": 300, "resets_at": reset],
                     "secondary": ["used_percent": weekly, "window_minutes": 10_080, "resets_at": reset],
                     "scoped": scoped
                 ]
-            ])
+            ]) { $1 })
             return try JSONDecoder().decode(CodexAccount.self, from: data)
         }
         func update(_ stored: [String: [String: DailyUsageBaseline]], _ accounts: [CodexAccount],
@@ -335,6 +340,11 @@ final class AccountModelsTests: LocalizedTestCase {
         // 초기화 시각이 지난 값은 현재 사용량이 아니므로 기준을 바꾸지 않는다.
         let expired = update(later, [try account("a", weekly: 90, reset: Int64(now.timeIntervalSince1970) - 1)], at: tomorrow)
         XCTAssertEqual(expired["a"]?["10080|"], DailyUsageBaseline(day: today, usedPercent: 38))
+        // Claude는 어제 조회해 저장해 둔 값을 오늘의 기준으로 쓰지 않고, 오늘 조회한 값부터 기준으로 삼는다.
+        let cached = update([:], [try account("c", weekly: 20, claudeCheckedAt: now.addingTimeInterval(-86_400))])
+        XCTAssertNil(cached["c"])
+        let fresh = update(cached, [try account("c", weekly: 50, claudeCheckedAt: now)])
+        XCTAssertEqual(fresh["c"], ["10080|": DailyUsageBaseline(day: today, usedPercent: 50)])
     }
 
     // 기존 문구를 유지하면서 실제 조회 완료 시각을 기준으로 분·시간을 계산한다.

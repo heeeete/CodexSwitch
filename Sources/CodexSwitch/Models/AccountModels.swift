@@ -290,10 +290,15 @@ struct DailyUsageBaseline: Codable, Equatable, Sendable {
         var result: [String: [String: DailyUsageBaseline]] = [:]
         for account in accounts {
             var baselines = stored[account.id] ?? [:]
+            // Claude의 저장된 값은 어제 조회한 것일 수 있어 오늘 실제로 조회한 값만 기준으로 삼는다.
+            // Codex의 값은 이 Mac에서 마지막으로 쓴 시점의 기록이라, 어제 것이어도 그대로 오늘의 시작값이다.
+            let isUsable = account.authMode != "claude" || account.lastUsageAt.map {
+                day(Date(timeIntervalSince1970: TimeInterval($0)), calendar: calendar) == today
+            } ?? false
             let windows = [account.lastUsage?.primary, account.lastUsage?.secondary].compactMap { $0 }
                 + (account.lastUsage?.scoped ?? [])
             for meter in windows.compactMap({ UsageMeter(window: $0, now: now) })
-            where meter.windowMinutes == 10_080 && !meter.isExpired {
+            where isUsable && meter.windowMinutes == 10_080 && !meter.isExpired {
                 let used = 100 - meter.remainingPercent
                 // 같은 날 값이 줄었다면 초기화된 것이므로 줄어든 값부터 다시 센다.
                 if let existing = baselines[meter.id], existing.day == today, existing.usedPercent <= used { continue }
