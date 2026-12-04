@@ -80,9 +80,11 @@ final class ResetCreditTests: LocalizedTestCase {
         let outcome = FailureSequence([.userAuthenticationRequired, .notConnectedToInternet])
         let store = AccountStore(userDefaults: defaults, resetCreditLoader: { _ in try await outcome.next() })
         let registry = try Self.registry(key: "same")
-        for expected in [ResetCreditState.signInExpired, .failed, .loaded([])] {
+        for (index, expected) in [ResetCreditState.signInExpired, .failed, .loaded([])].enumerated() {
             store.applyPreviewRegistry(registry)
-            for _ in 0..<100 where store.resetCreditState == .loading {
+            // 실패가 이어지는 동안에는 앞선 안내를 그대로 두어 '조회 중'과 번갈아 깜빡이지 않는다.
+            if index > 0 { XCTAssertNotEqual(store.resetCreditState, .loading) }
+            for _ in 0..<100 where store.resetCreditState != expected {
                 try await Task.sleep(for: .milliseconds(10))
             }
             XCTAssertEqual(store.resetCreditState, expected)

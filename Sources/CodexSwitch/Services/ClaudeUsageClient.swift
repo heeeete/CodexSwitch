@@ -299,6 +299,9 @@ private final class ClaudeRedirectBlocker: NSObject, URLSessionTaskDelegate, @un
 // Electron의 macOS v10 저장 형식을 사용하고 기존 Claude 키체인 항목을 변경하지 않는다.
 enum ClaudeCredentialCipher {
     private static let interactionLock = NSLock()
+    // 새로고침 한 번이 계정·조회 경로마다 키체인을 다시 열어 승인창이 여러 번 뜨지 않도록, 읽은 키를 잠깐만 메모리에 둔다.
+    // interactionLock을 잡은 동안에만 읽고 쓴다.
+    nonisolated(unsafe) private static var cachedPassword: (value: Data, expires: Date)?
 
     static func decrypt(_ value: String, allowInteraction: Bool = false) throws -> Data {
         guard let encrypted = Data(base64Encoded: value), encrypted.count >= 19,
@@ -309,6 +312,9 @@ enum ClaudeCredentialCipher {
         // 자동 조회 동안에만 이 프로세스의 키체인 승인창을 끄고, 끝나면 수동 조회를 위해 되돌린다.
         interactionLock.lock()
         defer { interactionLock.unlock() }
+        if let cachedPassword, cachedPassword.expires > Date() {
+            return try decrypt(value, password: cachedPassword.value)
+        }
         if !allowInteraction { SecKeychainSetUserInteractionAllowed(false) }
         defer { if !allowInteraction { SecKeychainSetUserInteractionAllowed(true) } }
         let context = LAContext()
@@ -324,6 +330,7 @@ enum ClaudeCredentialCipher {
         var result: CFTypeRef?
         guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
               let password = result as? Data else { throw ClaudeUsageError.keychainUnavailable }
+        cachedPassword = (password, Date().addingTimeInterval(30))
         return try decrypt(value, password: password)
     }
 

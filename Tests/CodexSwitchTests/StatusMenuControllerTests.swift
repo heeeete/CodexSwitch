@@ -151,7 +151,11 @@ final class StatusMenuControllerTests: LocalizedTestCase {
         defaults.set(false, forKey: "autoRefreshEnabled")
         let service = GatedRefreshService()
         let store = AccountStore(authService: service, userDefaults: defaults, resetCreditLoader: { _ in [] })
-        store.applyPreviewRegistry(.empty)
+        // 계정이 있어야 일반 새로 고침 경로를 탄다.
+        store.applyPreviewRegistry(AccountRegistry(schemaVersion: 3, activeAccountKey: "work", api: nil, accounts: [
+            CodexAccount(accountKey: "work", email: "work@example.com", alias: nil, accountName: nil, plan: nil,
+                         authMode: "chatgpt", lastUsedAt: nil, lastUsageAt: nil, lastUsage: nil)
+        ]))
         let controller = StatusMenuController(store: store, updateStore: UpdateStore())
         defer {
             controller.stop()

@@ -29,7 +29,12 @@ final class AccountUsageSummaryTests: LocalizedTestCase {
         let summary = AccountUsageSummary(account: makeAccount(primary: expired,
                                          secondary: window(minutes: 10_080, used: 82), age: 172_800), now: now)
         XCTAssertEqual(summary.menuBarText, "5h — · 주간 18%")
-        XCTAssertEqual(summary.menuText, "5h 재조회 필요 · 주간 18% 남음 · 2일 전")
+        XCTAssertEqual(summary.menuText, "5h 초기화 지남 · 주간 18% 남음 · 2일 전")
+        // 새로고침으로 다시 조회할 수 있는 Claude 계정에는 재조회를 안내한다.
+        let claude = CodexAccount(accountKey: "claude", email: "claude@example.com", alias: nil, accountName: nil,
+                                  plan: "pro", authMode: "claude", lastUsedAt: nil, lastUsageAt: 2_000_000_000,
+                                  lastUsage: UsageSnapshot(primary: expired, secondary: nil, planType: nil))
+        XCTAssertEqual(AccountUsageSummary(account: claude, now: now).menuText, "5h 재조회 필요 · 방금")
         let missing = AccountUsageSummary(account: makeAccount(primary: nil), now: now)
         XCTAssertEqual(missing.menuBarText, "사용량 —")
         XCTAssertEqual(missing.menuText, "사용량 정보 없음")
@@ -45,7 +50,7 @@ final class AccountUsageSummaryTests: LocalizedTestCase {
         ]
         let summary = AccountUsageSummary(account: account, now: now)
         XCTAssertEqual(summary.menuBarText, "5h 74% · 주간 94%")
-        XCTAssertEqual(summary.menuText, "5h 74% 남음 · 주간 94% 남음 · Fable 89% 남음 · Opus 재조회 필요 · 방금")
+        XCTAssertEqual(summary.menuText, "5h 74% 남음 · 주간 94% 남음 · Fable 89% 남음 · Opus 초기화 지남 · 방금")
         let meter = UsageMeter(window: UsageWindow(usedPercent: 11, windowMinutes: 10_080, resetsAt: 2_000_345_600, scope: "Fable"), now: now)
         XCTAssertEqual(meter?.displayTitle, "Fable 주간 잔여량")
         XCTAssertEqual(meter?.dailyAllowance(at: now), 22)

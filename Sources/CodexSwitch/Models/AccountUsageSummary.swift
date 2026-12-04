@@ -24,9 +24,11 @@ struct AccountUsageSummary {
         }.joined(separator: " · ")
         // 계정 목록에는 모델별 주간 한도도 이어 붙이고, 좁은 메뉴 막대에는 전체 한도만 둔다.
         let scoped = (account.lastUsage?.scoped ?? []).compactMap { UsageMeter(window: $0, now: now) }
+        // 새로고침으로 다시 조회할 수 있는 Claude만 재조회를 안내하고, 사용해야 새 기록이 생기는 Codex는 사실만 알린다.
+        let expiredFormat = account.authMode == "claude" ? "%@ 재조회 필요" : "%@ 초기화 지남"
         let usage = (windows + scoped).map { meter in
             let label = meter.scope ?? (meter.windowMinutes == 10_080 ? L10n.text("주간") : meter.label)
-            return meter.isExpired ? L10n.text("%@ 재조회 필요", String(label)) : L10n.text("%@ %@%% 남음", String(label), String(meter.remainingPercent))
+            return meter.isExpired ? L10n.text(expiredFormat, String(label)) : L10n.text("%@ %@%% 남음", String(label), String(meter.remainingPercent))
         }.joined(separator: " · ")
         menuText = "\(usage) · \(Self.ageText(timestamp: account.lastUsageAt, now: now))"
     }

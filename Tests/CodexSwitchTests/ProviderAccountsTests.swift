@@ -199,6 +199,11 @@ final class ProviderAccountsTests: LocalizedTestCase {
         store.refresh(interactive: false)
         try await waitUntil { !store.isBusy }
         XCTAssertEqual(store.notice?.style, .error)
+        // 같은 오류가 반복되면 배너를 새로 만들지 않아 펼쳐 둔 상태가 유지된다.
+        let automaticID = try XCTUnwrap(store.notice?.id)
+        store.refresh(interactive: false)
+        try await waitUntil { !store.isBusy }
+        XCTAssertEqual(store.notice?.id, automaticID)
         await service.setRefreshFailure(false)
         store.refresh(interactive: false)
         try await waitUntil { !store.isBusy }

@@ -37,6 +37,14 @@ struct AccountOverview: View {
                         .padding(.vertical, 12)
                 }
             }
+        } else {
+            // 저장된 계정은 있지만 사용 중인 계정이 없으면, 빈 화면 대신 어디서 고르는지 안내한다.
+            Text(L10n.text("‘계정 변경’에서 사용할 계정을 선택해 주세요."))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
         }
     }
 

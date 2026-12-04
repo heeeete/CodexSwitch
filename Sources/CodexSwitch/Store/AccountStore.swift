@@ -213,8 +213,14 @@ final class AccountStore: ObservableObject {
                 refreshTask = nil
             }
             do {
-                try await authService.refreshAccounts(interactive: interactive)
-                let registry = try await authService.loadRegistry()
+                // 계정이 없는 Codex는 조회할 대상이 없으므로, 앱을 켠 뒤에 생긴 기존 로그인을 다시 가져온다.
+                let registry: AccountRegistry
+                if provider == .codex, accounts.isEmpty {
+                    registry = try await authService.loadOrImportLocalRegistry()
+                } else {
+                    try await authService.refreshAccounts(interactive: interactive)
+                    registry = try await authService.loadRegistry()
+                }
                 apply(registry)
                 // 이전 자동 조회가 남긴 오류는 다시 성공하면 지워 지나간 실패가 계속 보이지 않게 한다.
                 if let automaticNoticeID, notice?.id == automaticNoticeID { notice = nil }
@@ -225,7 +231,10 @@ final class AccountStore: ObservableObject {
                 if provider == .claude, let registry = try? await authService.loadRegistry() {
                     apply(registry)
                 }
-                if !keepsNotice {
+                // 같은 자동 조회 오류가 반복되면 배너를 새로 만들지 않아 펼쳐 둔 상태가 1분마다 접히지 않게 한다.
+                let repeatsAutomaticNotice = !interactive && notice?.id == automaticNoticeID
+                    && notice?.message == error.localizedDescription
+                if !keepsNotice, !repeatsAutomaticNotice {
                     let errorNotice = Notice(style: .error, message: error.localizedDescription)
                     notice = errorNotice
                     // 자동 조회의 오류만 기억해 다음 성공 때 지우고, 직접 누른 새로 고침의 오류는 닫을 때까지 둔다.
@@ -456,8 +465,9 @@ final class AccountStore: ObservableObject {
             resetCreditState = .loaded([])
             return
         }
-        // 같은 계정의 갱신 중에는 마지막 쿠폰을 유지하고, 계정 변경 시에만 이전 결과를 지운다.
-        if resetCreditAccountKey != activeAccountKey || resetCreditState == .failed || resetCreditState == .signInExpired {
+        // 같은 계정의 갱신 중에는 마지막 쿠폰이나 실패 안내를 유지하고, 계정 변경 시에만 이전 결과를 지운다.
+        // 실패 안내까지 지우면 실패가 이어지는 동안 1분마다 '조회 중'과 번갈아 깜빡인다.
+        if resetCreditAccountKey != activeAccountKey {
             resetCreditState = .loading
         }
         resetCreditAccountKey = activeAccountKey
