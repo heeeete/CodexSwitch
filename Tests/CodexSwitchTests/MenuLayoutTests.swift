@@ -54,6 +54,51 @@ final class MenuLayoutTests: LocalizedTestCase {
         }
     }
 
+    // 예측 문구와 오늘 사용량이 붙은 주간 막대가 여유·부족 상태와 두 언어 모두 메뉴 너비 안에 렌더링된다.
+    func testForecastAndTodayUsageLayouts() throws {
+        let previousLanguage = LanguageSettings.shared.selection
+        defer { LanguageSettings.shared.selection = previousLanguage }
+        let now = Date()
+        func registry(used: Int) throws -> AccountRegistry {
+            let data = try JSONSerialization.data(withJSONObject: [
+                "schema_version": 3, "active_account_key": "preview",
+                "accounts": [["account_key": "preview", "email": "preview.account@example.com", "plan": "pro",
+                              "last_usage": ["primary": ["used_percent": used, "window_minutes": 10_080,
+                                                         "resets_at": Int(now.timeIntervalSince1970) + 172_800]]]]
+            ])
+            return try JSONDecoder().decode(AccountRegistry.self, from: data)
+        }
+        for (name, firstUsed, used, scheme, language) in [
+            ("forecast-ok-dark", 38, 50, ColorScheme.dark, AppLanguage.korean),
+            ("forecast-ok-light", 38, 50, .light, .english),
+            ("forecast-short-dark", 45, 75, .dark, .english),
+            ("forecast-short-light", 45, 75, .light, .korean)
+        ] {
+            let suite = "CodexSwitch-ForecastLayout-\(UUID().uuidString)"
+            let defaults = UserDefaults(suiteName: suite)!
+            defaults.set(false, forKey: "autoRefreshEnabled")
+            defer { defaults.removePersistentDomain(forName: suite) }
+            LanguageSettings.shared.selection = language
+            let store = AccountStore(userDefaults: defaults, resetCreditLoader: { _ in [] })
+            // 같은 날 두 번째 조회에서 값이 늘어도 처음 읽은 값이 오늘 사용량의 기준으로 남는다.
+            store.applyPreviewRegistry(try registry(used: firstUsed))
+            store.applyPreviewRegistry(try registry(used: used))
+            XCTAssertEqual(store.activeAccount?.dailyBaselines["10080|"]?.usedPercent, firstUsed)
+            let hosting = NSHostingView(rootView: MenuContentView(store: store).environment(\.colorScheme, scheme))
+            let size = hosting.fittingSize
+            XCTAssertEqual(size.width, 372, accuracy: 1)
+            XCTAssertLessThan(size.height, 760)
+            if let prefix = ProcessInfo.processInfo.environment["CODEXSWITCH_USAGE_SNAPSHOT_ROOT"] {
+                hosting.frame = NSRect(origin: .zero, size: size)
+                hosting.layoutSubtreeIfNeeded()
+                let bitmap = try XCTUnwrap(hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds))
+                hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+                try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(
+                    to: URL(fileURLWithPath: "\(prefix)-\(name).png"))
+            }
+        }
+    }
+
     // 시스템 Material이 밝은 모드와 어두운 모드에서 모두 같은 메뉴 구조를 유지한다.
     func testAccountMenuRendersInLightAndDarkAppearances() throws {
         let registry = try JSONDecoder().decode(

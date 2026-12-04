@@ -163,9 +163,19 @@ accountButtons.forEach((button, index) => button.addEventListener('click', () =>
   app.querySelector('[data-current-email]')!.textContent = account.email;
   app.querySelector('[data-remaining]')!.textContent = `${account.remaining}%`;
   app.querySelector('[data-reset]')!.textContent = account.reset;
-  app.querySelector('[data-used]')!.textContent = `${100 - account.remaining}${d.used}`;
-  app.querySelector('[data-daily]')!.textContent = d.daily.replace('{value}', String(account.daily));
-  app.querySelector<HTMLElement>('[data-usage-fill]')!.style.setProperty('--remaining', `${account.remaining}%`);
+  app.querySelector('[data-used]')!.textContent = `${100 - account.remaining}${d.used}${d.today.replace('{value}', String(account.today))}`;
+  // 막대와 문구가 같은 예측 상태(여유·부족·없음)를 가리키도록 함께 바꾼다.
+  const forecast = account.projected !== null ? 'ok' : account.runsOut ? 'short' : 'none';
+  const forecastText = app.querySelector<HTMLElement>('[data-forecast-text]')!;
+  forecastText.dataset.forecast = forecast;
+  forecastText.hidden = forecast === 'none';
+  forecastText.textContent = account.projected !== null ? d.onTrack.replace('{value}', String(account.projected))
+    : account.runsOut ? d.short.replace('{value}', account.runsOut[lang]) : '';
+  const track = app.querySelector<HTMLElement>('[data-usage-fill]')!;
+  track.dataset.forecast = forecast;
+  track.style.setProperty('--remaining', `${account.remaining}%`);
+  track.style.setProperty('--projected', `${account.projected ?? 0}%`);
+  track.style.setProperty('--today', `${account.today}%`);
   app.querySelector('[data-credit-count]')!.textContent = String(account.credits.length);
   app.querySelectorAll<HTMLElement>('[data-credit-row]').forEach((row, i) => { row.hidden = !account.credits[i]; row.querySelector('[data-credit-time]')!.textContent = account.credits[i] || ''; });
   app.querySelector<HTMLElement>('[data-credit-empty]')!.hidden = account.credits.length > 0;

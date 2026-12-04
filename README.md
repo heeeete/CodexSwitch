@@ -16,7 +16,7 @@
 
 - **Codex / Claude tabs** — View each service's accounts and usage separately. Selecting a tab changes the view; **Switch Account** changes the actual sign-in. The menu bar shows the selected service's icon next to the numbers.
 - **Account switching** — Switch between saved accounts without opening a terminal.
-- **Usage overview** — See remaining Codex usage, the time until reset, and an estimated daily allowance at a glance.
+- **Usage overview** — See remaining Codex usage, the time until reset, how much you used today, and whether your current pace lasts until reset at a glance.
 - **Reset credits** — View the current account’s available credits in order of soonest expiry. Remaining time is shown in a compact format such as `5d 20h`, and credits are fetched automatically.
 - **Auto-refresh** — Refresh usage and reset credits every minute, even when the menu is closed. It is enabled by default, and your preference is saved between launches.
 - **Launch at login** — Start automatically when you log in to your Mac. Enabled by default; turn it off in Settings anytime.

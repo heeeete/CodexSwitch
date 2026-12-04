@@ -83,7 +83,7 @@ changing the hierarchy. Its exact values live alongside the dark tokens in globa
 - **Soft White:** headings, primary download action, and emphasis on dark surfaces.
 
 ### Secondary
-- **Usage Aqua:** the actual app's remaining-usage bar only.
+- **Usage Aqua:** the actual app's remaining-usage bar only. Its soft variant marks the share expected to be used before reset, and coral marks a bar that runs out before reset.
 - **System Blue:** enabled app switches and focused account menu items only.
 
 ### Neutral

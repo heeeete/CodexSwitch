@@ -228,23 +228,113 @@ final class AccountModelsTests: LocalizedTestCase {
         XCTAssertEqual(meter.resetCountdown(at: resetDate.addingTimeInterval(1)), "0m")
     }
 
-    // 하루 기준은 주간 창에만 표시하며 종료·누락된 초기화 시각에서는 계산하지 않는다.
-    func testDailyAllowanceUsesRemainingWeeklyQuotaAndTime() throws {
+    // 예측은 주간 창에서 하루가 지난 뒤에만 계산하며, 평균 속도로 초기화 때 남을 양이나 바닥나는 시점을 알린다.
+    func testForecastProjectsAveragePaceToReset() throws {
         let now = Date(timeIntervalSince1970: 2_000_000)
-        func meter(minutes: Int = 10_080, used: Double = 38, seconds: Int64?) throws -> UsageMeter {
+        func meter(minutes: Int = 10_080, used: Double, seconds: Int64?) throws -> UsageMeter {
             try XCTUnwrap(UsageMeter(window: UsageWindow(
                 usedPercent: used, windowMinutes: minutes,
                 resetsAt: seconds.map { Int64(now.timeIntervalSince1970) + $0 }
             ), now: now))
         }
-        XCTAssertEqual(try meter(seconds: 4 * 86_400 + 9 * 3_600).dailyAllowance(at: now), 14)
-        XCTAssertEqual(try meter(seconds: 86_400).dailyAllowance(at: now), 62)
-        XCTAssertEqual(try meter(used: 100, seconds: 2 * 86_400).dailyAllowance(at: now), 0)
-        XCTAssertNil(try meter(seconds: 86_399).dailyAllowance(at: now))
-        XCTAssertNil(try meter(seconds: nil).dailyAllowance(at: now))
-        XCTAssertNil(try meter(seconds: -1).dailyAllowance(at: now))
-        XCTAssertNil(try meter(minutes: 300, seconds: 5 * 3_600).dailyAllowance(at: now))
-        XCTAssertEqual(L10n.text("하루 약 %@%%씩 사용 가능", "14"), "하루 약 14%씩 사용 가능")
+        let twoDays: Int64 = 2 * 86_400
+        XCTAssertEqual(try meter(used: 0, seconds: twoDays).forecast(at: now), .remainsAtReset(percent: 100))
+        XCTAssertEqual(try meter(used: 50, seconds: twoDays).forecast(at: now), .remainsAtReset(percent: 30))
+        // 남을 양이 1% 미만으로 떨어지는 경계에서 여유가 부족으로 바뀐다.
+        XCTAssertEqual(try meter(used: 71, seconds: twoDays).forecast(at: now), .remainsAtReset(percent: 1))
+        guard case .runsOut(let boundary)? = try meter(used: 72, seconds: twoDays).forecast(at: now),
+              case .runsOut(let after)? = try meter(used: 75, seconds: twoDays).forecast(at: now) else {
+            return XCTFail("평균 속도로 초기화 전에 바닥나는 경우를 부족으로 알려야 함")
+        }
+        XCTAssertEqual(boundary, 168_000, accuracy: 1)
+        XCTAssertEqual(after, 144_000, accuracy: 1)
+        XCTAssertEqual(UsageForecast.durationText(after), "1일 16시간")
+        XCTAssertEqual(UsageForecast.durationText(4 * 3_600 + 12 * 60), "4시간 12분")
+        XCTAssertEqual(UsageForecast.durationText(42 * 60), "42분")
+        XCTAssertEqual(UsageForecast.durationText(10), "1분")
+        // 주기 첫 하루, 이미 바닥난 값, 5시간 창, 초기화 시각이 없거나 지난 값은 예측하지 않는다.
+        XCTAssertNotNil(try meter(used: 10, seconds: 6 * 86_400).forecast(at: now))
+        XCTAssertNil(try meter(used: 10, seconds: 6 * 86_400 + 1).forecast(at: now))
+        XCTAssertNil(try meter(used: 100, seconds: twoDays).forecast(at: now))
+        XCTAssertNil(try meter(minutes: 300, used: 50, seconds: 3_600).forecast(at: now))
+        XCTAssertNil(try meter(used: 50, seconds: nil).forecast(at: now))
+        XCTAssertNil(try meter(used: 50, seconds: -1).forecast(at: now))
+        UserDefaults.standard.set("en", forKey: L10n.preferenceKey)
+        XCTAssertEqual(UsageForecast.durationText(after), "1d 16h")
+        XCTAssertEqual(L10n.text("%@%% 사용 · 오늘 %@%%", "50", "12"), "50% used · 12% today")
+    }
+
+    // 오늘 쓴 양은 그날 처음 읽은 값과의 차이이며, 이번 주기가 오늘 시작됐다면 쓴 양 전체다.
+    func testUsedTodayComparesWithFirstReadingOfTheDay() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        // 2_000_000은 UTC로 그날 03:33이라 자정은 12_800초 전이다.
+        let now = Date(timeIntervalSince1970: 2_000_000)
+        let today = DailyUsageBaseline.day(now, calendar: calendar)
+        func meter(minutes: Int = 10_080, used: Double = 50, seconds: Int64? = 2 * 86_400) throws -> UsageMeter {
+            try XCTUnwrap(UsageMeter(window: UsageWindow(
+                usedPercent: used, windowMinutes: minutes,
+                resetsAt: seconds.map { Int64(now.timeIntervalSince1970) + $0 }
+            ), now: now))
+        }
+        func usedToday(_ meter: UsageMeter, _ baseline: DailyUsageBaseline?) -> Int? {
+            meter.usedToday(baseline: baseline, at: now, calendar: calendar)
+        }
+        XCTAssertEqual(usedToday(try meter(), DailyUsageBaseline(day: today, usedPercent: 38)), 12)
+        XCTAssertEqual(usedToday(try meter(), DailyUsageBaseline(day: today, usedPercent: 60)), 0)
+        XCTAssertNil(usedToday(try meter(), DailyUsageBaseline(day: "1970-1-23", usedPercent: 38)))
+        XCTAssertNil(usedToday(try meter(), nil))
+        // 초기화 시각이 없는 기록도 기준값이 있으면 계산한다.
+        XCTAssertEqual(usedToday(try meter(seconds: nil), DailyUsageBaseline(day: today, usedPercent: 38)), 12)
+        // 주기가 오늘 자정 이후에 시작됐다면 기준값과 상관없이 쓴 양 전체가 오늘 몫이다.
+        XCTAssertEqual(usedToday(try meter(seconds: 7 * 86_400 - 12_800), nil), 50)
+        XCTAssertNil(usedToday(try meter(seconds: 7 * 86_400 - 12_801), nil))
+        XCTAssertNil(usedToday(try meter(minutes: 300, seconds: 3_600), DailyUsageBaseline(day: today, usedPercent: 38)))
+        XCTAssertNil(usedToday(try meter(seconds: -1), DailyUsageBaseline(day: today, usedPercent: 38)))
+    }
+
+    // 기준값은 주간 막대마다 그날 처음 읽은 값으로 남기고, 날짜가 바뀌거나 값이 줄면 다시 잡는다.
+    func testDailyBaselineKeepsFirstReadingOfTheDay() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "UTC"))
+        let now = Date(timeIntervalSince1970: 2_000_000)
+        let reset = Int64(now.timeIntervalSince1970) + 2 * 86_400
+        func account(_ key: String, weekly: Double, model: Double? = nil, reset: Int64 = reset) throws -> CodexAccount {
+            var scoped: [[String: Any]] = []
+            if let model {
+                scoped.append(["used_percent": model, "window_minutes": 10_080, "resets_at": reset, "scope": "Fable"])
+            }
+            let data = try JSONSerialization.data(withJSONObject: [
+                "account_key": key, "email": "\(key)@example.com",
+                "last_usage": [
+                    "primary": ["used_percent": 40, "window_minutes": 300, "resets_at": reset],
+                    "secondary": ["used_percent": weekly, "window_minutes": 10_080, "resets_at": reset],
+                    "scoped": scoped
+                ]
+            ])
+            return try JSONDecoder().decode(CodexAccount.self, from: data)
+        }
+        func update(_ stored: [String: [String: DailyUsageBaseline]], _ accounts: [CodexAccount],
+                    at date: Date = now) -> [String: [String: DailyUsageBaseline]] {
+            DailyUsageBaseline.updated(stored, accounts: accounts, now: date, calendar: calendar)
+        }
+        let today = DailyUsageBaseline.day(now, calendar: calendar)
+        // 5시간 창은 남기지 않고 주간과 모델별 주간만 남긴다.
+        let first = update([:], [try account("a", weekly: 38, model: 11), try account("b", weekly: 5)])
+        XCTAssertEqual(first["a"], ["10080|": DailyUsageBaseline(day: today, usedPercent: 38),
+                                    "10080|Fable": DailyUsageBaseline(day: today, usedPercent: 11)])
+        XCTAssertEqual(first["b"], ["10080|": DailyUsageBaseline(day: today, usedPercent: 5)])
+        // 같은 날 값이 늘면 처음 값을 유지하고, 줄면 줄어든 값부터 다시 세며, 사라진 계정은 버린다.
+        let later = update(first, [try account("a", weekly: 50, model: 4)], at: now.addingTimeInterval(3_600))
+        XCTAssertEqual(later, ["a": ["10080|": DailyUsageBaseline(day: today, usedPercent: 38),
+                                     "10080|Fable": DailyUsageBaseline(day: today, usedPercent: 4)]])
+        // 다음 날 처음 읽은 값이 새 기준이 된다.
+        let tomorrow = now.addingTimeInterval(86_400)
+        let next = update(later, [try account("a", weekly: 50, model: 4)], at: tomorrow)
+        XCTAssertEqual(next["a"]?["10080|"], DailyUsageBaseline(day: DailyUsageBaseline.day(tomorrow, calendar: calendar), usedPercent: 50))
+        // 초기화 시각이 지난 값은 현재 사용량이 아니므로 기준을 바꾸지 않는다.
+        let expired = update(later, [try account("a", weekly: 90, reset: Int64(now.timeIntervalSince1970) - 1)], at: tomorrow)
+        XCTAssertEqual(expired["a"]?["10080|"], DailyUsageBaseline(day: today, usedPercent: 38))
     }
 
     // 기존 문구를 유지하면서 실제 조회 완료 시각을 기준으로 분·시간을 계산한다.

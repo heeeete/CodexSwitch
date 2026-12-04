@@ -7,6 +7,13 @@ enum CodexSwitchDesign {
     static let coral = Color(red: 0.96, green: 0.42, blue: 0.34)
     static let amber = Color(red: 0.95, green: 0.66, blue: 0.22)
 
+    // 사용량 막대에서 초기화 전까지 쓸 것으로 예상되는 구간이며, 겹쳐 그려도 아래 색이 비치지 않게 불투명하다.
+    static func forecastUse(for scheme: ColorScheme) -> Color {
+        scheme == .dark
+            ? Color(red: 0.15, green: 0.36, blue: 0.33)
+            : Color(red: 0.68, green: 0.89, blue: 0.85)
+    }
+
     static func cardBackground(for scheme: ColorScheme) -> Color {
         scheme == .dark
             ? Color.white.opacity(0.045)

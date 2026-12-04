@@ -53,7 +53,6 @@ final class AccountUsageSummaryTests: LocalizedTestCase {
         XCTAssertEqual(summary.menuText, "5h 74% 남음 · 주간 94% 남음 · Fable 89% 남음 · Opus 초기화 지남 · 방금")
         let meter = UsageMeter(window: UsageWindow(usedPercent: 11, windowMinutes: 10_080, resetsAt: 2_000_345_600, scope: "Fable"), now: now)
         XCTAssertEqual(meter?.displayTitle, "Fable 주간 잔여량")
-        XCTAssertEqual(meter?.dailyAllowance(at: now), 22)
     }
 
     func testMissingTimestampIsNotShownAsFresh() {

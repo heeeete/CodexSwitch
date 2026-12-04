@@ -137,7 +137,12 @@
 "시스템 설정에서 자동 실행을 허용해 주세요." = "Allow launch at login in System Settings.";
 "로그인 항목 설정 열기" = "Open Login Items Settings";
 "자동 실행 설정을 변경하지 못했어요. 다시 시도해 주세요." = "Could not change launch at login. Please try again.";
-"하루 약 %@%%씩 사용 가능" = "About %@%% available per day";
+"여유 · 이 속도면 초기화 때 약 %@%% 남음" = "On track · About %@%% left at reset at this pace";
+"부족 · 이 속도면 약 %@ 뒤 소진" = "Running short · Runs out in about %@ at this pace";
+"%@%% 사용 · 오늘 %@%%" = "%1$@%% used · %2$@%% today";
+"%@일 %@시간" = "%1$@d %2$@h";
+"%@시간 %@분" = "%1$@h %2$@m";
+"%@분" = "%@m";
 "시스템 설정 따르기" = "Follow System";
 "언어 변경은 즉시 적용되며 다음 실행에도 유지됩니다." = "Language changes apply immediately and are saved for the next launch.";
 

@@ -9,8 +9,14 @@ const d = demoCopy[lang];
   <span class="meter-label">{d.weekly}</span>
   <div class="meter-numbers">
     <div class="meter-remaining"><strong data-remaining>62%</strong><span>{d.left}</span></div>
-    <div class="meter-reset"><span>{d.resets}</span><strong data-reset>4d 9h</strong></div>
+    <div class="meter-reset"><span>{d.resets}</span><strong data-reset>2d 9h</strong></div>
   </div>
-  <div class="usage-track" aria-hidden="true"><div data-usage-fill style="--remaining: 62%"></div></div>
-  <div class="meter-foot"><span data-used>38{d.used}</span><span data-daily>{d.daily.replace('{value}', '14')}</span></div>
+  <!-- 구간마다 왼쪽 끝에서 시작해 겹쳐 그리므로 오늘 쓴 양·쓸 양·남을 양의 끝이 모두 둥글다. -->
+  <div class="usage-track" aria-hidden="true" data-usage-fill data-forecast="ok" style="--remaining: 62%; --projected: 42%; --today: 6%">
+    <div class="usage-today"></div><div class="usage-fill"></div><div class="usage-projected"></div>
+  </div>
+  <div class="meter-foot">
+    <strong data-forecast-text data-forecast="ok">{d.onTrack.replace('{value}', '42')}</strong>
+    <span data-used>38{d.used}{d.today.replace('{value}', '6')}</span>
+  </div>
 </div>
